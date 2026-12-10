@@ -1,0 +1,16 @@
+# Dữ liệu thật của nhà trọ (người thuê, tiền nong): chỉ để trên máy, không đưa lên GitHub
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.xlsx
+GHI-CHU-RIENG.md
+
+# File tạm, file của công cụ khác
+__pycache__/
+*.pyc
+.DS_Store
+.Rhistory
+.claude/
+.impeccable/
