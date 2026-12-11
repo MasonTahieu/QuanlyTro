@@ -89,16 +89,17 @@ function editingProp() {
 export function render(el) {
   if (!isOwner()) { renderAccount(el); return; }
   const d = S();
+  // Chưa có nhà nào (app mới, chưa khôi phục dữ liệu): chỉ hiện phần thêm nhà, cài đặt chung và dữ liệu.
   const p = editingProp();
-  view.pid = p.id;
-  const st = p.settings;
+  if (p) view.pid = p.id;
+  const st = p?.settings || {};
   const many = multi();
   el.innerHTML = `
     ${pageHead({ title: 'Cài đặt', sub: 'Các nhà trọ, người quản lý, đơn giá, tài khoản nhận tiền, mẫu hoá đơn và dữ liệu của app' })}
     ${housesCard()}
     ${usersCard()}
 
-    <section class="section" id="house-settings" aria-labelledby="hs-title">
+    ${p ? `<section class="section" id="house-settings" aria-labelledby="hs-title">
       <div class="section-head">
         <h2 class="section-title" id="hs-title">${many ? 'Cài đặt riêng của nhà' : 'Thông tin nhà và đơn giá'}</h2>
         ${many ? `
@@ -116,7 +117,7 @@ export function render(el) {
           ${invoiceCard(st.invoice || {}, p)}
         </div>
       </div>
-    </section>
+    </section>` : ''}
 
     <section class="section" aria-labelledby="gs-title">
       <div class="section-head"><h2 class="section-title" id="gs-title">${many ? 'Cài đặt chung cho mọi nhà' : 'Cài đặt chung'}</h2></div>
@@ -138,11 +139,13 @@ export function render(el) {
     render(el);
     el.querySelector('[data-pick-house]')?.focus();
   });
-  bindProperty(el, p);
-  bindPrices(el);
-  bindInvoice(el, p);
+  if (p) {
+    bindProperty(el, p);
+    bindPrices(el);
+    bindInvoice(el, p);
+    bindBank(el);
+  }
   bindAlerts(el);
-  bindBank(el);
   bindCategories(el);
   bindPhone(el);
   bindData(el);
@@ -312,6 +315,59 @@ function usersCard() {
     </section>`;
 }
 
+
+function openHouseForm() {
+  const d = S();
+  const taken = d.properties.map((h) => h.code);
+  const source = currentProp() || activeProps()[0];
+  const m = modal({
+    title: 'Thêm nhà',
+    body: `
+      <form id="house-form" novalidate>
+        <div class="form-grid">
+          <div class="field full"><label for="h-name" class="req">Tên nhà</label>
+            <input id="h-name" name="name" class="input" maxlength="100" placeholder="VD: Nhà Cầu Giấy" autocomplete="off"></div>
+          <div class="field"><label for="h-code" class="req">Mã nhà</label>
+            <input id="h-code" name="code" class="input" maxlength="6" autocomplete="off" style="text-transform:uppercase">
+            <span class="hint">1 đến 6 chữ cái hoặc số. Ghi kèm mã phòng khi xem nhiều nhà và trong nội dung chuyển khoản.</span></div>
+          <div class="field"><label for="h-phone">Số điện thoại</label>
+            <input id="h-phone" name="phone" type="tel" class="input" maxlength="30"></div>
+          <div class="field full"><label for="h-addr">Địa chỉ</label>
+            <input id="h-addr" name="address" class="input" maxlength="200"></div>
+          <div class="field full"><label for="h-copy">Đơn giá, phí dịch vụ, tài khoản nhận tiền và mẫu hoá đơn</label>
+            <select id="h-copy" name="copy_from" class="input">
+              ${d.properties.map((h) => `<option value="${h.id}" ${h.id === source?.id ? 'selected' : ''}>Chép từ ${esc(houseName(h))}</option>`).join('')}
+              <option value="0">Để trống, tự nhập sau</option>
+            </select>
+            <span class="hint">Sửa lại được trong mục "Cài đặt riêng của nhà" sau khi thêm.</span></div>
+        </div>
+        <p class="form-error"></p>
+      </form>`,
+    foot: `<button type="button" class="btn" data-close>Huỷ</button>
+           <button type="submit" form="house-form" class="btn primary">Thêm nhà</button>`,
+  });
+  const form = m.el.querySelector('form');
+  let codeTouched = false;
+  form.code.addEventListener('input', () => { codeTouched = true; });
+  form.name.addEventListener('input', () => {
+    if (!codeTouched) form.code.value = form.name.value.trim() ? suggestHouseCode(form.name.value, taken) : '';
+  });
+  handleSubmit(form, m.el.querySelector('[type=submit]'), async () => {
+    const name = form.name.value.trim();
+    if (!name) throw new Error('Vui lòng nhập tên nhà.');
+    const code = noAccent(form.code.value).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    if (code && code.length > 6) throw new Error('Mã nhà tối đa 6 ký tự.');
+    const res = await api.post('/api/properties', {
+      name, code, address: form.address.value.trim(), phone: form.phone.value.trim(),
+      copy_from: Number(form.copy_from.value),
+    });
+    m.close();
+    view.pid = res.id;
+    await store.load();
+    setScope(res.id);
+    toast(`Đã thêm ${houseName({ name })} (mã ${res.code}). Vào mục Phòng để thêm phòng cho nhà này.`);
+  });
+}
 function bindUsers(el) {
   const card = el.querySelector('[data-card=users]');
   card.addEventListener('click', async (e) => {

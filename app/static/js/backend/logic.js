@@ -95,7 +95,7 @@ function isBlank(value) {
   return value === null || value === undefined || (typeof value === 'string' && value.trim() === '');
 }
 
-export function integer(value, field, { required = false, minimum = null, def = null } = {}) {
+export function integer(value, field, { required = false, minimum = null, def = null, max = 100_000_000_000 } = {}) {
   if (isBlank(value)) {
     if (required) throw new ApiError(400, `Vui lòng nhập ${field}.`);
     return def;
@@ -107,8 +107,16 @@ export function integer(value, field, { required = false, minimum = null, def = 
   if (minimum !== null && n < minimum) {
     throw new ApiError(400, `${field} không được nhỏ hơn ${groupThousands(minimum)}.`.replaceAll(',', '.'));
   }
-  if (Math.abs(n) > 100_000_000_000) throw new ApiError(400, `${field} quá lớn.`);
+  if (Math.abs(n) > max) throw new ApiError(400, `${field} quá lớn.`);
   return n;
+}
+
+/**
+ * Mã (id) của một bản ghi. App mới tạo mã theo thời gian (Date.now() * 1000 + số ngẫu nhiên, khoảng 1,8e15),
+ * lớn hơn giới hạn 100 tỷ của số tiền, nên mã có giới hạn riêng: số nguyên an toàn của JavaScript.
+ */
+export function ident(value, field, opts = {}) {
+  return integer(value, field, { ...opts, max: Number.MAX_SAFE_INTEGER });
 }
 
 export function real(value, field, { minimum = null } = {}) {

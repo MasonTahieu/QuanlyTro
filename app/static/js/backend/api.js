@@ -13,7 +13,7 @@
 // clock.today()         -> 'YYYY-MM-DD' theo giờ máy; clock.minute() -> 'YYYY-MM-DDTHH:MM'
 
 import {
-  ApiError, PAYMENT_METHODS, ROUNDING_MODES, text, integer, real, dateStr, periodStr, periodLabel,
+  ApiError, PAYMENT_METHODS, ROUNDING_MODES, text, integer, ident, real, dateStr, periodStr, periodLabel,
   calcInvoice, normalizeFees, checkReadings, fmtMoney, money, computeState, tenantBalance, pyStr,
 } from './logic.js';
 import { buildWorkbook } from './xlsx.js';
@@ -284,7 +284,7 @@ export function createBackend({ store, ids, clock }) {
   function parseRoom(b, existing = null) {
     const code = text(b.code, 20);
     if (!code) throw new ApiError(400, 'Vui lòng nhập mã phòng.');
-    let propertyId = integer(b.property_id, 'nhà');
+    let propertyId = ident(b.property_id, 'nhà');
     if (propertyId === null) {
       if (existing) propertyId = existing.property_id;
       else {
@@ -371,7 +371,7 @@ export function createBackend({ store, ids, clock }) {
 
   // ------------------------------------------------------------------ người thuê
   function parseTenant(b) {
-    const roomId = integer(b.room_id, 'phòng', { required: true });
+    const roomId = ident(b.room_id, 'phòng', { required: true });
     if (!get('rooms', roomId)) throw new ApiError(400, 'Phòng không tồn tại.');
     const name = text(b.name, 100);
     if (!name) throw new ApiError(400, 'Vui lòng nhập họ tên người thuê.');
@@ -483,11 +483,11 @@ export function createBackend({ store, ids, clock }) {
 
   // ------------------------------------------------------------------ hoá đơn
   function parseInvoice(b, existing = null) {
-    const roomId = integer(b.room_id, 'phòng', { required: true });
+    const roomId = ident(b.room_id, 'phòng', { required: true });
     const room = get('rooms', roomId);
     if (!room) throw new ApiError(400, 'Phòng không tồn tại.');
     const settings = propertySettings(room.property_id);
-    const tenantId = integer(b.tenant_id, 'người thuê');
+    const tenantId = ident(b.tenant_id, 'người thuê');
     let tenantName = text(b.tenant_name, 100);
     if (tenantId) {
       const t = get('tenants', tenantId);
@@ -565,7 +565,7 @@ export function createBackend({ store, ids, clock }) {
   // Lưu chỉ số điện nước đang ghi của một phòng (chưa lập hoá đơn), để thiết bị khác cũng thấy.
   // Chỉ đổi các ô có trong `values`; null = bỏ ô đó.
   function readingsSave(ctx, b) {
-    const roomId = integer(b.room_id, 'phòng', { required: true });
+    const roomId = ident(b.room_id, 'phòng', { required: true });
     const period = periodStr(b.period);
     const propertyId = roomPropertyId(roomId);
     if (propertyId === null) throw new ApiError(404, 'Phòng không tồn tại.');
@@ -658,7 +658,7 @@ export function createBackend({ store, ids, clock }) {
   }
 
   function paymentCreate(ctx, b) {
-    const invoiceId = integer(b.invoice_id, 'hoá đơn');
+    const invoiceId = ident(b.invoice_id, 'hoá đơn');
     let inv = null;
     let roomId;
     let tenantId;
@@ -667,9 +667,9 @@ export function createBackend({ store, ids, clock }) {
       roomId = inv.room_id;
       tenantId = inv.tenant_id;
     } else {
-      roomId = integer(b.room_id, 'phòng', { required: true });
+      roomId = ident(b.room_id, 'phòng', { required: true });
       getOr404('rooms', roomId, 'phòng');
-      tenantId = integer(b.tenant_id, 'người thuê');
+      tenantId = ident(b.tenant_id, 'người thuê');
       if (tenantId) getOr404('tenants', tenantId, 'người thuê');
     }
     const pid = roomPropertyId(roomId);
@@ -722,13 +722,13 @@ export function createBackend({ store, ids, clock }) {
   function parseTransaction(b) {
     const kind = text(b.type, 5);
     if (kind !== 'thu' && kind !== 'chi') throw new ApiError(400, 'Vui lòng chọn loại Thu hoặc Chi.');
-    const roomId = integer(b.room_id, 'phòng');
+    const roomId = ident(b.room_id, 'phòng');
     let propertyId;
     if (roomId) {
       propertyId = roomPropertyId(roomId);
       if (propertyId === null) throw new ApiError(400, 'Phòng không tồn tại.');
     } else {
-      propertyId = integer(b.property_id, 'nhà'); // để trống = khoản chung của các nhà
+      propertyId = ident(b.property_id, 'nhà'); // để trống = khoản chung của các nhà
       if (propertyId && !get('properties', propertyId)) throw new ApiError(400, 'Nhà không tồn tại.');
     }
     const content = text(b.content, 300);
@@ -862,7 +862,7 @@ export function createBackend({ store, ids, clock }) {
 
   function propertyCreate(ctx, b) {
     const info = parsePropertyInfo(b);
-    const settings = newPropertySettings(integer(b.copy_from, 'nhà mẫu'));
+    const settings = newPropertySettings(ident(b.copy_from, 'nhà mẫu'));
     Object.assign(settings, parsePropertySettings(b));
     const sort = all('properties').reduce((m, p) => Math.max(m, p.sort ?? 0), 0) + 1;
     const ops = [];
@@ -1036,12 +1036,12 @@ export function createBackend({ store, ids, clock }) {
 
   async function activityList(ctx, b, query) {
     const limit = Math.min(integer(query.get('limit'), 'số dòng', { minimum: 1, def: 200 }), 1000);
-    const before = integer(query.get('before'), 'mốc');
+    const before = ident(query.get('before'), 'mốc');
     const user = query.get('user');
     const filter = { limit: limit + 1, before: before || null, user: null, propertyId: null };
     if (user === 'owner') filter.user = 'owner';
     else if (user && /^\d+$/.test(user)) filter.user = Number(user);
-    const prop = integer(query.get('property_id'), 'nhà');
+    const prop = ident(query.get('property_id'), 'nhà');
     if (prop) filter.propertyId = prop;
     const rows = await store.activity(filter);
     return { items: rows.slice(0, limit), more: rows.length > limit };
@@ -1053,7 +1053,7 @@ export function createBackend({ store, ids, clock }) {
     let userId;
     if (ctx.user) userId = ctx.userId;
     else {
-      userId = integer(b.user_id, 'người quản lý', { required: true });
+      userId = ident(b.user_id, 'người quản lý', { required: true });
       if (!getUser(userId)) throw new ApiError(400, 'Người quản lý không tồn tại.');
     }
     const amount = integer(b.amount, 'số tiền', { required: true, minimum: 1 });
@@ -1105,7 +1105,7 @@ export function createBackend({ store, ids, clock }) {
   }
 
   function exportXlsx(ctx, b, query) {
-    const propertyId = integer(query.get('property_id'), 'nhà');
+    const propertyId = ident(query.get('property_id'), 'nhà');
     let suffix = '';
     if (propertyId) {
       const p = getOr404('properties', propertyId, 'nhà');

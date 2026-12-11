@@ -1,6 +1,7 @@
 // Nạp dữ liệu giả vào trình giả lập Firestore đang chạy, để thử giao diện trên máy.
 // Dữ liệu ngẫu nhiên do test/py/state_dump.py tạo; không dùng dữ liệu thật.
-//   node scripts/seed-emulator.mjs [hạt_giống]
+//   node scripts/seed-emulator.mjs [hạt_giống | empty]
+// 'empty': chỉ có tài khoản chủ nhà, chưa có nhà nào (giống app thật lúc mới tạo).
 // Đăng nhập thử trong trình duyệt (bảng điều khiển): nhatroTest.signIn('chu@nha.test') hoặc 'an@nha.test'.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -10,7 +11,8 @@ import { doc, setDoc, Timestamp, setLogLevel } from 'firebase/firestore';
 import { fromPythonDump } from '../test/support/memory-store.js';
 
 setLogLevel('silent');
-const seed = Number(process.argv[2] || 3);
+const empty = process.argv[2] === 'empty';
+const seed = empty ? 3 : Number(process.argv[2] || 3);
 
 function pythonDump() {
   const proc = spawn('python3', ['-I', fileURLToPath(new URL('../test/py/api_driver.py', import.meta.url))], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -26,13 +28,14 @@ function pythonDump() {
 const ts = (s) => (s ? Timestamp.fromDate(new Date(s.replace(' ', 'T'))) : null);
 
 const dump = await pythonDump();
+if (empty) for (const k of Object.keys(dump)) if (Array.isArray(dump[k])) dump[k] = [];
 const { store } = fromPythonDump(dump);
-const firstProp = Math.min(...dump.properties.map((p) => p.id));
+const firstProp = dump.properties.length ? Math.min(...dump.properties.map((p) => p.id)) : null;
 store.col('members').delete('owner@test.vn');
 store.put('members', 'chu@nha.test', { id: 1, name: 'Chủ nhà', email: 'chu@nha.test', role: 'owner', property_ids: [], active: true });
-store.put('members', 'an@nha.test', { id: 901, name: 'An', email: 'an@nha.test', phone: '', role: 'manager',
+if (!empty) store.put('members', 'an@nha.test', { id: 901, name: 'An', email: 'an@nha.test', phone: '', role: 'manager',
   property_ids: [firstProp], active: true, last_login: null });
-store.put('config', 'people', { list: { 901: { name: 'An', property_ids: [firstProp], active: true } } });
+store.put('config', 'people', { list: empty ? {} : { 901: { name: 'An', property_ids: [firstProp], active: true } } });
 store.put('config', 'summary', { property_count: dump.properties.length });
 
 const env = await initializeTestEnvironment({ projectId: 'demo-nhatro', firestore: { host: '127.0.0.1', port: 8080 } });
