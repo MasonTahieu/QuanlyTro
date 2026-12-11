@@ -63,7 +63,8 @@ Lập ngày 11/12/2026. Trạng thái: chờ duyệt.
 | users | members/{email} | giữ mã số id; bỏ mật khẩu |
 | activity | activity/{id} | chỉ thêm, không sửa hay xoá; bỏ IP; tải từng trang khi mở màn Nhật ký |
 | settings | config/settings | categories, alerts; bỏ phần remote |
-| (mới) | config/people | tên mọi người dùng theo mã số, để hiện "người thu"; chủ nhà ghi khi thêm, sửa người dùng |
+| (mới) | config/people | `{list: {mã: {name, property_ids, active}}}`: người quản lý không đọc được `members` của người khác nên dùng bản này để hiện "người thu"; app tự ghi khi thêm, sửa, xoá người dùng hoặc xoá nhà |
+| (mới) | config/summary | `{property_count}`: số nhà, để người quản lý ghi mã phòng kèm mã nhà như app cũ; app tự ghi khi thêm, xoá nhà |
 | meta, sessions | bỏ | |
 
 ## Những gì bỏ hoặc đổi
@@ -179,7 +180,7 @@ Lập ngày 11/12/2026. Trạng thái: chờ duyệt.
   - Khoản thu và khoản thu chi chỉ sửa được khi do mình ghi. Ngoại lệ: được gắn lại `room_id` / `tenant_id` / `property_id` của khoản thu theo hoá đơn vừa sửa.
   - `created_by`, `updated_by`, `user_id` phải đúng là người đang ghi; chủ nhà ghi null.
   - `updated_at` và `activity.at` phải là giờ máy chủ.
-  - Không ai xoá hẳn được tài liệu (kể cả chủ nhà), chỉ đánh dấu `deleted`.
+  - Không ai xoá hẳn được tài liệu (kể cả chủ nhà), chỉ đánh dấu `deleted`. Ngoại lệ duy nhất: chủ nhà xoá được `members/{email}` (khi xoá hoặc đổi email người quản lý).
   - Nhật ký chỉ ghi thêm; chỉ chủ nhà đọc được.
 - **Cách truy vấn bắt buộc của người quản lý** (Firestore không tự lọc theo luật):
   - các collection có `property_id`: thêm `where('property_id', 'in', property_ids)`, tối đa 30 nhà;
@@ -187,3 +188,24 @@ Lập ngày 11/12/2026. Trạng thái: chờ duyệt.
 - **Chỉ mục ghép** trong `firestore.indexes.json`: `property_id` + `updated_at` (và `user_id` + `updated_at` cho handovers), dùng cho việc đồng bộ phần thay đổi.
 - **Kiểm thử:** `test/rules.test.js` có 31 bài kiểm tra cho 6 vai (chưa đăng nhập, người ngoài, email chưa xác minh, tài khoản bị khoá, chủ nhà, người quản lý nhà 1 và nhà 2). Tất cả đều đạt trên trình giả lập.
 - **Việc của giai đoạn 5:** tài liệu `members/{email}` của chủ nhà đầu tiên phải tạo tay trong Firebase console, vì chưa có ai đủ quyền tạo.
+
+## Giai đoạn 2: phần tính toán và các chức năng (đã xong)
+
+- **Code mới** trong `app/static/js/backend/`:
+  - `logic.js`: viết lại `app/logic.py` (kiểm tra dữ liệu, tính tiền hoá đơn, làm tròn, phân bổ tiền thu theo thứ tự hoá đơn cũ trước, công nợ). Giữ cả các chi tiết của Python như cách làm tròn `round()`, định dạng `%g`, so sánh mã phòng không phân biệt hoa thường.
+  - `settings.js`: cài đặt mặc định, ghép cài đặt, tạo mã nhà từ tên (từ `app/db.py`).
+  - `api.js`: mọi chức năng `/api/...` của `app/server.py` (trừ đăng nhập, mở cho điện thoại, sao lưu, Excel). Giữ nguyên kiểm tra, thông báo lỗi, quyền và nhật ký. Mỗi thao tác gom thành một lần ghi.
+  - `firestore-store.js`: đọc ghi Firestore. Giữ bản sao trong máy, chỉ tải phần thay đổi theo `updated_at`, ghi bằng `writeBatch` với giờ máy chủ. Máy chủ từ chối thì trả lại như cũ và báo lỗi; mất mạng thì không bắt chờ quá 10 giây (Firestore gửi sau).
+- **Khác app cũ:**
+  - Người dùng đăng nhập bằng Google: người quản lý có email thay cho tên đăng nhập và mật khẩu.
+  - Mã số bản ghi mới là `giờ hiện tại (mili giây) × 1000 + số ngẫu nhiên`, để hai máy ghi cùng lúc không trùng mã.
+  - Người quản lý mở bản ghi của nhà không được giao sẽ thấy "Không tìm thấy" thay cho "Bạn không được giao quản lý nhà này", vì máy họ không tải dữ liệu nhà đó.
+  - Kiểm tra hoá đơn trùng dựa trên dữ liệu đã đồng bộ. Nếu hai máy lập cùng một hoá đơn trong cùng một lúc thì vẫn có thể trùng; khi đó xoá bớt một hoá đơn như bình thường.
+- **Kiểm thử** (`npm test`, 39 bài; 2 bài trên dữ liệu thật chỉ chạy khi đặt biến `NHATRO_REAL_DB`):
+  - `test/logic-diff.test.js`: bản JS và bản Python cùng tính trên 40 bộ dữ liệu ngẫu nhiên và bản sao dữ liệu thật; kết quả giống hệt.
+  - `test/logic-funcs.test.js`: từng hàm kiểm tra, làm tròn, định dạng với hơn 300 đầu vào khó.
+  - `test/api-diff.test.js`: 124 thao tác (chủ nhà và hai người quản lý, có cả trường hợp bị từ chối) chạy trên máy chủ Python cũ và backend JS. Phản hồi và toàn bộ dữ liệu sau cùng giống nhau. Đã thử cố ý cài lỗi để chắc phép so sánh bắt được.
+  - `test/firestore-store.test.js`: chạy backend trên trình giả lập Firestore có luật bảo mật thật, mỗi người một máy. Kết quả giống khi chạy trên bộ nhớ và không lần ghi hợp lệ nào bị chặn, kể cả lượt lập 300 hoá đơn cùng lúc (hơn 600 lần ghi).
+  - `test/users.test.js`: thêm, sửa, khoá, xoá người quản lý theo email.
+- **Chỉ mục ghép thêm:** `properties (id, updated_at)` để người quản lý đồng bộ; `activity (user_id/property_id, id giảm dần)` cho màn Nhật ký.
+- **Việc của giai đoạn 5:** khi chuyển dữ liệu, tạo thêm `config/people` và `config/summary` từ dữ liệu thật.
