@@ -1,6 +1,7 @@
 // Khởi động app: kiểm tra đăng nhập, tải dữ liệu, điều hướng giữa các màn hình.
 import * as cloud from './cloud.js';
 import { roomsOwing } from './common.js';
+import { fmtBackup } from './download.js';
 import { openInvoice } from './invoice.js';
 import {
   S, activeProps, currentProp, hooks, isOwner, me, multi, refresh, roomDebt, scopeName, setScope, store,
@@ -218,7 +219,8 @@ function updateChrome(section = current?.section ?? '') {
     <a href="#/${n.key}" ${n.key === section ? 'aria-current="page"' : ''}>${icon(n.icon, 'lg')}<span>${n.label}</span></a>`).join('')}
     <button type="button" data-act="more" ${TAB_KEYS.includes(section) ? '' : 'aria-current="page"'}>${icon('menu', 'lg')}<span>Thêm</span></button>`;
   const email = cloud.info().email || '';
-  const who = `<div class="foot-user" title="${esc(email)}">${icon('user')}<span>${esc(isOwner() ? email : me().name)}</span></div>`;
+  const who = `<div class="foot-user" title="${esc(email)}">${icon('user')}<span>${esc(isOwner() ? email : me().name)}</span></div>`
+    + (isOwner() ? `<div>Sao lưu: ${esc(fmtBackup(d.meta.last_backup))}</div>` : '');
   $('sidebar-foot').innerHTML = `
     ${who}
     ${canLogout() ? `<button type="button" data-act="logout">${icon('exit')} Đăng xuất</button>` : ''}`;

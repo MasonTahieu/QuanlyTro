@@ -3,7 +3,8 @@
 import { barChart } from '../chart.js';
 import { emptyState, pageHead } from '../common.js';
 import { S, currentProp, isOwner, multi, room, roomLabel, setScope, showHouse } from '../store.js';
-import { bindYearPicker, icon, yearPicker } from '../ui.js';
+import { downloadExcel } from '../download.js';
+import { bindYearPicker, icon, showError, yearPicker } from '../ui.js';
 import { currentPeriod, esc, money, sum, vnd } from '../util.js';
 import { addTx, houseButton, houseTotals, isScope, renderPeriod, resetFilters, scopeLabel } from './ledger.js';
 
@@ -88,6 +89,7 @@ function renderYear(el) {
       sub: 'Tiền thu tính theo ngày nhận tiền thực tế; doanh thu theo phòng tính theo tháng của hoá đơn.',
       actions: `
         ${yearPicker(view.year)}
+        ${isOwner() ? `<button type="button" class="btn" data-act="export">${icon('download')}Xuất Excel${currentProp() && multi() ? ` nhà ${esc(currentProp().code)}` : ''}</button>` : ''}
         <button type="button" class="btn" data-act="add-thu">${icon('plus')}Khoản thu</button>
         <button type="button" class="btn primary" data-act="add-chi">${icon('plus')}Khoản chi</button>`,
     })}
@@ -167,6 +169,11 @@ function renderYear(el) {
 
   bindYearPicker(el, (yy) => { view.year = yy; renderYear(el); });
   el.querySelector('[data-act=add-thu]').addEventListener('click', () => addTx('thu', y));
+  el.querySelector('[data-act=export]')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    try { await downloadExcel(currentProp() && multi() ? currentProp().id : null); } catch (err) { showError(err); } finally { b.disabled = false; }
+  });
   el.querySelector('[data-act=add-chi]').addEventListener('click', () => addTx('chi', y));
   el.querySelectorAll('[data-house]').forEach((b) => b.addEventListener('click', () => setScope(Number(b.dataset.house))));
   const cmpEl = el.querySelector('[data-compare-chart]');

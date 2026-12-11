@@ -4,6 +4,7 @@ import {
   byHouse, emptyState, houseTag, invoicesOf, lastPaymentDate, latestPeriod, nextPeriodToBill, oldestUnpaidPeriod,
   pageHead, readingsProgress, roomPeriodInvoice, roomsMissingInvoice, roomsOwing,
 } from '../common.js';
+import { backupDue, downloadBackup, fmtBackup } from '../download.js';
 import { openHandoverForm, openRoomForm, openTxForm } from '../forms.js';
 import {
   S, activeProps, contractState, currentProp, houseName, isOwner, multi, personName, property, refresh, roomDebt, roomLabel,
@@ -100,6 +101,15 @@ export function render(el) {
   el.querySelector('[data-act=add-chi]').addEventListener('click', () => openTxForm({ type: 'chi' }));
   el.querySelector('[data-cash]')?.addEventListener('click', onCashClick);
   el.querySelector('[data-act=add-room]')?.addEventListener('click', () => openRoomForm());
+  el.querySelector('[data-act=backup]')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    try {
+      await downloadBackup();
+      await refresh();
+      toast('Đã tải bản sao lưu. Hãy cất file này ở nơi an toàn (VD Google Drive).');
+    } catch (err) { showError(err); } finally { b.disabled = false; }
+  });
   el.querySelector('[data-act=import-details]')?.addEventListener('click', () => showImportReport(d.meta.import_report));
   el.querySelectorAll('[data-dismiss]').forEach((b) => b.addEventListener('click', async () => {
     try {
@@ -396,6 +406,15 @@ function buildAlerts(period) {
         action: `<a class="btn sm" href="#/phong/${r.id}">Xem</a>`,
       });
     }
+  }
+  if (isOwner() && backupDue(d.meta.last_backup, d.meta.today)) {
+    items.push({
+      icon: 'download',
+      cls: 'warn-text',
+      title: d.meta.last_backup ? 'Đã lâu chưa tải bản sao lưu' : 'Chưa tải bản sao lưu lần nào',
+      sub: `Lần gần nhất: ${esc(fmtBackup(d.meta.last_backup))}. Nên tải mỗi tháng một lần và cất ở nơi an toàn.`,
+      action: '<button type="button" class="btn sm" data-act="backup">Tải bản sao lưu</button>',
+    });
   }
   for (const t of d.tenants) {
     if (t.status !== 'left' || t.balance <= 0) continue;

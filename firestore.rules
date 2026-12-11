@@ -10,7 +10,8 @@ rules_version = '2';
 //   và lần nộp tiền chưa được xác nhận của mình).
 // - Không xoá hẳn tài liệu: xoá là đánh dấu deleted = true để các máy khác cùng biết.
 // - updated_at phải là giờ máy chủ, để các máy đồng bộ phần thay đổi cho đúng.
-// - created_by / updated_by / user_id: mã số người quản lý, chủ nhà là null (như app cũ).
+// - created_by / updated_by / user_id: mã số người quản lý, chủ nhà là null (như app cũ). Người quản lý
+//   chỉ ghi được tên mình; chủ nhà ghi được tên bất kỳ (để khôi phục từ bản sao lưu).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -124,7 +125,7 @@ service cloud.firestore {
       allow read: if readableByProp();
       allow create: if idOk(docId) && stampOk() && newData().property_id is int
         && canProp(newData().property_id)
-        && newData().created_by == myId()
+        && (isOwner() || newData().created_by == myId())
         && (isOwner() || notDeleted());
       allow update: if stampOk() && newData().id == oldData().id
         && newData().property_id is int
@@ -142,7 +143,7 @@ service cloud.firestore {
       allow read: if readableByProp();
       allow create: if idOk(docId) && stampOk() && newData().property_id is int
         && canProp(newData().property_id)
-        && newData().created_by == myId()
+        && (isOwner() || newData().created_by == myId())
         && (isOwner() || notDeleted());
       allow update: if stampOk() && newData().id == oldData().id
         && newData().property_id is int
@@ -161,7 +162,7 @@ service cloud.firestore {
       allow read: if readableByProp();
       allow create: if idOk(docId) && stampOk()
         && canProp(newData().property_id)
-        && newData().created_by == myId()
+        && (isOwner() || newData().created_by == myId())
         && (isOwner() || notDeleted());
       allow update: if stampOk() && newData().id == oldData().id
         && newData().created_by == oldData().created_by
@@ -181,24 +182,25 @@ service cloud.firestore {
         && canProp(newData().property_id)
         && newData().room_id is int && newData().period is string
         && docId == string(newData().room_id) + '_' + newData().period
-        && newData().updated_by == myId();
+        && (isOwner() || newData().updated_by == myId());
       allow update: if stampOk() && newData().property_id is int
         && canProp(oldData().property_id) && canProp(newData().property_id)
         && newData().room_id == oldData().room_id && newData().period == oldData().period
-        && newData().updated_by == myId();
+        && (isOwner() || newData().updated_by == myId());
       allow delete: if false;
     }
 
     // ----- Nộp tiền mặt cho chủ nhà -----
     // Người quản lý báo đã nộp (chờ xác nhận) và huỷ được lần chưa xác nhận của mình.
-    // Chủ nhà ghi thay thì coi như đã nhận; chỉ chủ nhà xác nhận.
+    // Chủ nhà ghi thay thì coi như đã nhận (app tự đặt); chỉ chủ nhà xác nhận. Chủ nhà ghi được mọi trạng thái
+    // để khôi phục từ bản sao lưu.
 
     match /handovers/{docId} {
       allow read: if isOwner()
         || (isManager() && (resource == null || resource.data.user_id == me().id));
       allow create: if idOk(docId) && stampOk()
         && newData().amount is int && newData().amount > 0
-        && ((isOwner() && newData().status == 'confirmed')
+        && (isOwner()
           || (isManager() && newData().user_id == me().id && newData().status == 'pending'
             && notDeleted()));
       allow update: if stampOk() && newData().id == oldData().id

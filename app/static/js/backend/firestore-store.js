@@ -15,6 +15,7 @@ const BY_PROPERTY = ['rooms', 'tenants', 'invoices', 'payments', 'transactions',
 export const SYNCED = ['properties', ...BY_PROPERTY, 'handovers', 'members', 'config'];
 // Lùi mốc đồng bộ một chút để không sót thay đổi ghi cùng lúc trên máy khác.
 const SKEW_MS = 60_000;
+export const MAX_BATCH = 450;
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -151,7 +152,19 @@ export function createFirestoreStore({ db, fs, ident, onError = () => {}, commit
   // Ghi một lượt. Bản sao trong máy đổi ngay; nếu máy chủ từ chối thì trả lại như cũ và báo lỗi.
   // Mất mạng: Firestore giữ lại để gửi sau, không bắt người dùng chờ quá commitWaitMs.
   async function commit(ops) {
-    const batch = fs.writeBatch(db);
+    // Mỗi lượt ghi của Firestore tối đa 500 thao tác: chia nhỏ khi cần (VD lập hàng trăm hoá đơn).
+    const batches = [];
+    let batch = null;
+    let inBatch = 0;
+    const next = () => {
+      if (!batch || inBatch >= MAX_BATCH) {
+        batch = fs.writeBatch(db);
+        batches.push(batch);
+        inBatch = 0;
+      }
+      inBatch += 1;
+      return batch;
+    };
     const now = localStamp(new Date());
     const undo = [];
     for (const op of ops) {
@@ -163,16 +176,16 @@ export function createFirestoreStore({ db, fs, ident, onError = () => {}, commit
       const stamp = fs.serverTimestamp();
       if (op.type === 'set') {
         const data = op.col === 'activity' ? { ...op.data, at: stamp } : { ...op.data, updated_at: stamp };
-        batch.set(r, data);
+        next().set(r, data);
         map.set(String(op.key), op.col === 'activity' ? { ...op.data, at: now } : { ...op.data, updated_at: now });
       } else if (op.type === 'update') {
-        batch.update(r, { ...op.data, updated_at: stamp });
+        next().update(r, { ...op.data, updated_at: stamp });
         map.set(String(op.key), { ...old, ...op.data, updated_at: now });
       } else if (op.type === 'delete') {
-        batch.update(r, { ...(op.data || {}), deleted: true, updated_at: stamp });
+        next().update(r, { ...(op.data || {}), deleted: true, updated_at: stamp });
         map.set(String(op.key), { ...old, ...(op.data || {}), deleted: true, updated_at: now });
       } else if (op.type === 'remove') {
-        batch.delete(r);
+        next().delete(r);
         map.delete(String(op.key));
       } else {
         throw new Error(`thao tác lạ: ${op.type}`);
@@ -184,7 +197,8 @@ export function createFirestoreStore({ db, fs, ident, onError = () => {}, commit
         else map.set(key, old);
       }
     };
-    const sent = batch.commit();
+    // Gửi tất cả ngay (Firestore giữ đúng thứ tự, mất mạng thì lưu cả trong máy).
+    const sent = Promise.all(batches.map((x) => x.commit()));
     const wait = typeof navigator !== 'undefined' && navigator.onLine === false ? 300 : commitWaitMs;
     let waited = false;
     let tid;

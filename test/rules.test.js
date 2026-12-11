@@ -142,9 +142,11 @@ describe('chủ nhà', () => {
     await assertSucceeds(updateDoc(doc(db.owner, 'handovers/3001'), { status: 'confirmed', ...stamp() }));
   });
 
-  test('không ghi created_by thành người khác', async () => {
-    await assertFails(setDoc(doc(db.owner, 'payments/7100'),
+  test('ghi được tên người quản lý vào created_by (khôi phục từ bản sao lưu)', async () => {
+    await assertSucceeds(setDoc(doc(db.owner, 'payments/7100'),
       { id: 7100, property_id: 1, room_id: 101, amount: 1000, created_by: 11, ...stamp() }));
+    await assertSucceeds(setDoc(doc(db.owner, 'handovers/3100'),
+      { id: 3100, user_id: 11, amount: 1000, status: 'pending', ...stamp() }));
   });
 
   test('phải dùng giờ máy chủ', async () => {

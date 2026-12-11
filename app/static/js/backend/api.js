@@ -16,6 +16,7 @@ import {
   ApiError, PAYMENT_METHODS, ROUNDING_MODES, text, integer, real, dateStr, periodStr, periodLabel,
   calcInvoice, normalizeFees, checkReadings, fmtMoney, money, computeState, tenantBalance, pyStr,
 } from './logic.js';
+import { buildWorkbook } from './xlsx.js';
 import {
   DEFAULT_TRANSFER_NOTE, PROPERTY_SETTING_KEYS, mergePropertySettings, mergeSettings, asciiFold, codeFromName,
 } from './settings.js';
@@ -42,6 +43,7 @@ const DEFAULTS = {
 const READING_FIELDS = ['elec_old', 'elec_new', 'water_old', 'water_new'];
 const PROPERTY_CODE_RE = /^[A-Z0-9]{1,6}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const isDict = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -62,6 +64,7 @@ export function makeCtx(ident) {
   const user = ident?.owner ? null : ident?.user || null;
   return {
     isOwner: Boolean(ident?.owner),
+    email: ident?.email || null,
     user,
     userId: user ? user.id : null,
     actor: user ? user.name : 'Chủ nhà',
@@ -117,8 +120,10 @@ export function createBackend({ store, ids, clock }) {
     return store.config('summary')?.property_count ?? all('properties').length;
   }
 
-  function summaryOp(ops, count) {
-    ops.push({ type: 'set', col: 'config', key: 'summary', data: { property_count: count } });
+  function summaryOp(ops, changes) {
+    const data = { ...(store.config('summary') || {}), ...changes };
+    delete data.updated_at;
+    ops.push({ type: 'set', col: 'config', key: 'summary', data });
   }
 
   // Mã phòng kèm mã nhà khi có từ hai nhà trở lên, VD "VP P01".
@@ -268,8 +273,9 @@ export function createBackend({ store, ids, clock }) {
       user: {
         id: ctx.userId, name: ctx.actor, role: ctx.isOwner ? 'owner' : 'manager',
         property_ids: ctx.user ? ctx.user.property_ids : null,
-        email: ctx.user ? ctx.user.email : null,
+        email: ctx.user ? ctx.user.email : ctx.email,
       },
+      last_backup: ctx.isOwner ? store.config('summary')?.last_backup ?? null : null,
     };
     return out;
   }
@@ -861,7 +867,7 @@ export function createBackend({ store, ids, clock }) {
     const sort = all('properties').reduce((m, p) => Math.max(m, p.sort ?? 0), 0) + 1;
     const ops = [];
     const id = insertOp(ops, 'properties', { ...info, settings, sort });
-    summaryOp(ops, all('properties').length + 1);
+    summaryOp(ops, { property_count: all('properties').length + 1 });
     logOp(ops, ctx, 'them', 'property', id, id, `Thêm nhà ${info.name} (mã ${info.code})`);
     return { ops, result: { id, code: info.code } };
   }
@@ -918,7 +924,7 @@ export function createBackend({ store, ids, clock }) {
     if (!all('properties').some((x) => x.active && x.id !== propertyId)) throw new ApiError(400, 'Cần ít nhất một nhà đang dùng.');
     const ops = [];
     deleteOp(ops, 'properties', propertyId);
-    summaryOp(ops, all('properties').length - 1);
+    summaryOp(ops, { property_count: all('properties').length - 1 });
     logOp(ops, ctx, 'xoa', 'property', propertyId, null, `Xoá nhà ${p.name}`);
     // Bỏ nhà đã xoá khỏi danh sách nhà được giao của người quản lý.
     let touched = false;
@@ -1086,6 +1092,124 @@ export function createBackend({ store, ids, clock }) {
     return { ops, result: { ok: true } };
   }
 
+  // ------------------------------------------------------------------ Excel, sao lưu, khôi phục
+  function exportState(propertyId) {
+    let state = computeState({
+      rooms: all('rooms'), tenants: all('tenants'), invoices: all('invoices'),
+      payments: all('payments'), transactions: all('transactions'),
+    });
+    state.properties = sortedProperties().map((p) => ({ ...p, settings: mergePropertySettings(p.settings),
+      active: Boolean(p.active) }));
+    if (propertyId) state = filterState(state, new Set([propertyId]));
+    return state;
+  }
+
+  function exportXlsx(ctx, b, query) {
+    const propertyId = integer(query.get('property_id'), 'nhà');
+    let suffix = '';
+    if (propertyId) {
+      const p = getOr404('properties', propertyId, 'nhà');
+      suffix = `-${p.code.toLowerCase()}`;
+    }
+    const today = clock.today();
+    const [y, m, d] = today.split('-');
+    const [hh, mm] = clock.minute().slice(11, 16).split(':');
+    const data = buildWorkbook(exportState(propertyId), `${d}/${m}/${y} ${hh}:${mm}`);
+    return { result: { filename: `nha-tro${suffix}-${y}${m}${d}.xlsx`, data } };
+  }
+
+  const BACKUP_COLS = ['properties', 'rooms', 'tenants', 'invoices', 'payments', 'transactions', 'handovers', 'readings'];
+  const DROP_FIELDS = new Set(['updated_at', 'created_at', 'deleted', 'last_login', 'at']);
+  const cleanDoc = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => !DROP_FIELDS.has(k)));
+  const docKey = (col, row) => (col === 'readings' ? readingKey(row.room_id, row.period) : String(row.id));
+
+  // Toàn bộ dữ liệu (trừ nhật ký) thành một file JSON. Ghi lại lúc sao lưu để app nhắc khi lâu chưa tải.
+  function backup(ctx) {
+    const collections = {};
+    // Sắp xếp cố định để hai lần sao lưu cùng dữ liệu ra cùng một file.
+    for (const col of BACKUP_COLS) {
+      collections[col] = all(col).map(cleanDoc).sort((x, y) => cmp(x.id ?? 0, y.id ?? 0) || cmp(docKey(col, x), docKey(col, y)));
+    }
+    collections.members = all('members').map(cleanDoc).sort((x, y) => cmp(x.email, y.email));
+    collections.config = {};
+    for (const name of ['settings', 'people', 'summary']) {
+      const c = store.config(name);
+      if (c) collections.config[name] = cleanDoc(c);
+    }
+    const now = clock.minute();
+    const ops = [];
+    summaryOp(ops, { last_backup: now });
+    const [y, m, d] = clock.today().split('-');
+    return {
+      ops,
+      result: {
+        filename: `sao-luu-nha-tro-${y}${m}${d}.json`,
+        backup: { app: 'nhatro', format: 1, version: APP_VERSION, exported_at: now, collections },
+      },
+    };
+  }
+
+  function checkBackup(bk) {
+    const bad = (why) => new ApiError(400, `File sao lưu không hợp lệ: ${why}.`);
+    if (!isDict(bk) || bk.app !== 'nhatro' || bk.format !== 1 || !isDict(bk.collections)) {
+      throw bad('không phải file sao lưu của app này');
+    }
+    const c = bk.collections;
+    for (const col of [...BACKUP_COLS, 'members']) {
+      if (!Array.isArray(c[col]) || !c[col].every(isDict)) throw bad(`thiếu phần ${col}`);
+    }
+    for (const col of BACKUP_COLS) {
+      for (const row of c[col]) {
+        if (col === 'readings') {
+          if (!Number.isSafeInteger(row.room_id) || !PERIOD_RE.test(String(row.period))) throw bad('chỉ số điện nước sai');
+        } else if (!Number.isSafeInteger(row.id)) throw bad(`mã số trong ${col} sai`);
+      }
+    }
+    for (const m of c.members) {
+      if (!EMAIL_RE.test(String(m.email || '')) || !['owner', 'manager'].includes(m.role)) throw bad('người dùng sai');
+    }
+    if (!c.properties.length) throw bad('không có nhà nào');
+    if (c.config !== undefined && !isDict(c.config)) throw bad('cài đặt sai');
+  }
+
+  // Thay toàn bộ dữ liệu bằng file sao lưu. Bản ghi không có trong file được đánh dấu xoá.
+  // Giữ nguyên tài khoản của chủ nhà đang dùng để không tự khoá mình.
+  function restore(ctx, b) {
+    checkBackup(b);
+    const c = b.collections;
+    const ops = [];
+    for (const col of BACKUP_COLS) {
+      const keep = new Set();
+      for (const row of c[col]) {
+        const key = docKey(col, row);
+        keep.add(key);
+        ops.push({ type: 'set', col, key, data: cleanDoc(row) });
+      }
+      for (const row of all(col)) if (!keep.has(docKey(col, row))) deleteOp(ops, col, docKey(col, row));
+    }
+    const me = (ctx.email || '').toLowerCase();
+    const members = [];
+    const keepEmails = new Set([me]);
+    for (const m of c.members) {
+      const email = String(m.email).toLowerCase();
+      if (email === me) continue;
+      keepEmails.add(email);
+      const row = { ...DEFAULTS.members, ...cleanDoc(m), email, property_ids: (m.property_ids || []).map(Number),
+        active: Boolean(m.active) };
+      members.push(row);
+      ops.push({ type: 'set', col: 'members', key: email, data: row });
+    }
+    for (const m of all('members')) if (!keepEmails.has(m.email)) ops.push({ type: 'remove', col: 'members', key: m.email });
+    const settings = isDict(c.config?.settings) ? cleanDoc(c.config.settings) : {};
+    ops.push({ type: 'set', col: 'config', key: 'settings', data: settings });
+    peopleOp(ops, members);
+    summaryOp(ops, { property_count: c.properties.length });
+    logOp(ops, ctx, 'khoi-phuc', 'backup', null, null,
+      `Khôi phục dữ liệu từ bản sao lưu ngày ${String(b.exported_at || '').slice(0, 10)}: ${c.properties.length} nhà, `
+      + `${c.rooms.length} phòng, ${c.invoices.length} hoá đơn`);
+    return { ops, result: { ok: true, counts: Object.fromEntries(BACKUP_COLS.map((col) => [col, c[col].length])) } };
+  }
+
   // ------------------------------------------------------------------ điều phối
   const ROUTES = [
     ['GET', /^\/api\/state$/, (ctx) => ({ result: buildState(ctx) })],
@@ -1117,6 +1241,9 @@ export function createBackend({ store, ids, clock }) {
     ['POST', /^\/api\/handovers$/, handoverCreate],
     ['POST', /^\/api\/handovers\/(\d+)\/confirm$/, handoverConfirm, { ownerOnly: true }],
     ['DELETE', /^\/api\/handovers\/(\d+)$/, handoverDelete],
+    ['GET', /^\/api\/export\.xlsx$/, exportXlsx, { ownerOnly: true }],
+    ['GET', /^\/api\/backup$/, backup, { ownerOnly: true }],
+    ['POST', /^\/api\/restore$/, restore, { ownerOnly: true }],
   ];
 
   let queue = Promise.resolve();

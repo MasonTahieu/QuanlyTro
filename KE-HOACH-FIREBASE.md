@@ -245,3 +245,26 @@ Lập ngày 11/12/2026. Trạng thái: chờ duyệt.
   - Người quản lý mới đăng nhập, chỉ thấy các mục được phép, ghi khoản chi. Dữ liệu lên Firestore đúng người ghi và đúng giờ máy chủ.
   - Email chưa được thêm thì bị chặn.
 - **Còn phải thử sau khi đưa lên mạng (giai đoạn 5):** cửa sổ đăng nhập Google thật, trên máy tính và điện thoại; ghi khi tắt mạng rồi bật lại.
+
+## Giai đoạn 4: sao lưu và Excel (đã xong)
+
+- **Xuất Excel** (`app/static/js/backend/xlsx.js`):
+  - Viết lại `app/xlsx_export.py`: cùng các sheet, cột, định dạng. File tạo ngay trong trình duyệt, không dùng thư viện ngoài.
+  - Có nút ở trang Báo cáo, ở thẻ Dữ liệu trong Cài đặt, và xuất riêng từng nhà trong danh sách nhà.
+  - `test/xlsx-diff.test.js` so từng sheet với bản Python trên 6 bộ dữ liệu, và kiểm tra file mở được.
+- **Sao lưu** (`GET /api/backup`):
+  - Chủ nhà tải toàn bộ dữ liệu về một file JSON, gồm mọi thứ trừ Nhật ký.
+  - App ghi lại lúc sao lưu vào `config/summary.last_backup`.
+  - Quá 30 ngày (hoặc chưa sao lưu lần nào) thì Tổng quan nhắc; thanh bên luôn hiện lần sao lưu gần nhất.
+- **Khôi phục** (`POST /api/restore`):
+  - Chủ nhà chọn file JSON, app hỏi lại kèm số nhà, phòng, hoá đơn trong file.
+  - Dữ liệu được thay toàn bộ: bản ghi không có trong file được đánh dấu xoá.
+  - Tài khoản chủ nhà đang dùng luôn được giữ, để không tự khoá mình.
+  - Ghi vào Nhật ký.
+- **Luật bảo mật:** chủ nhà được ghi `created_by` / `updated_by` là người khác và handovers ở trạng thái bất kỳ, để khôi phục được. Người quản lý vẫn chỉ ghi được tên mình.
+- **Giới hạn của Firestore:** mỗi lượt ghi tối đa 500 thao tác, nên lượt lớn (VD lập hàng trăm hoá đơn, khôi phục) được chia thành nhiều lượt 450 thao tác, gửi cùng lúc.
+- **Kiểm thử:**
+  - `test/backup.test.js`: sao lưu, sửa, khôi phục rồi so dữ liệu; từ chối file sai; người quản lý không dùng được; xuất Excel.
+  - Bài trên trình giả lập (`test/firestore-store.test.js`) có thêm bước sao lưu, khôi phục qua luật bảo mật thật.
+  - `npm test`: 52 bài đạt (2 bài dữ liệu thật chỉ chạy khi đặt `NHATRO_REAL_DB`).
+- **Giai đoạn 5 dùng lại phần này:** chuyển dữ liệu thật bằng cách xuất `data/nhatro.db` ra file JSON đúng định dạng sao lưu, rồi chủ nhà bấm Khôi phục.

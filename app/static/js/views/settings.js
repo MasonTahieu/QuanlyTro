@@ -2,6 +2,7 @@
 // cài đặt chung (hạng mục, nhắc hạn, điện thoại, dữ liệu).
 import { api } from '../api.js';
 import * as cloud from '../cloud.js';
+import { downloadBackup, downloadExcel, fmtBackup } from '../download.js';
 import { houseTag, pageHead } from '../common.js';
 import { asciiNote, qrSvg, vietQrPayload } from '../qr.js';
 import {
@@ -186,6 +187,7 @@ function housesCard() {
         <td data-label="Trạng thái">${h.active ? '<span class="chip pen">Đang dùng</span>' : '<span class="chip muted">Đã ngừng dùng</span>'}</td>
         <td class="act">
           <button type="button" class="btn sm" data-edit-house="${h.id}">${icon('edit')}Sửa cài đặt</button>
+          ${d.properties.length > 1 ? `<button type="button" class="btn sm ghost icon" data-export-house="${h.id}" aria-label="Xuất Excel ${esc(houseName(h))}" title="Xuất Excel riêng nhà này">${icon('download')}</button>` : ''}
           ${d.properties.length > 1 ? `<button type="button" class="btn sm ghost" data-toggle-house="${h.id}">${h.active ? 'Ngừng dùng' : 'Dùng lại'}</button>` : ''}
           ${!used && d.properties.length > 1 ? `<button type="button" class="btn sm ghost icon danger" data-del-house="${h.id}" aria-label="Xoá ${esc(houseName(h))}">${icon('trash')}</button>` : ''}
         </td>
@@ -215,6 +217,7 @@ function bindHouses(el) {
     const d = S();
     try {
       if (b.dataset.act === 'add-house') openHouseForm();
+      else if (b.dataset.exportHouse) await downloadExcel(Number(b.dataset.exportHouse));
       else if (b.dataset.editHouse) {
         view.pid = Number(b.dataset.editHouse);
         render(el);
@@ -750,10 +753,69 @@ function bindPhone(el) {
 function dataCard(meta) {
   return `
     <section class="settings-card" data-card="data">
-      <h2>Dữ liệu</h2>
-      <p class="desc">Dữ liệu lưu trên Firebase (Google), mỗi thiết bị giữ thêm một bản để dùng khi mất mạng.</p>
-      <p class="faint" style="font-size:12.5px;margin-top:6px">Phiên bản ${esc(meta.version || '')}</p>
+      <h2>Dữ liệu và sao lưu</h2>
+      <p class="desc">Dữ liệu lưu trên Firebase (Google), mỗi thiết bị giữ thêm một bản để dùng khi mất mạng. Nên tải bản sao lưu về máy mỗi tháng một lần. Lần gần nhất: ${esc(fmtBackup(meta.last_backup))}.</p>
+      <div class="data-actions">
+        <button type="button" class="btn" data-act="backup">${icon('download')}Tải bản sao lưu</button>
+        <button type="button" class="btn" data-act="excel">${icon('download')}Xuất file Excel${multi() ? ' tất cả nhà' : ''}</button>
+      </div>
+      <div class="data-actions" style="margin-top:10px">
+        <button type="button" class="btn" data-act="restore">${icon('upload')}Khôi phục từ bản sao lưu</button>
+      </div>
+      <input type="file" accept=".json,application/json" data-file="restore" hidden>
+      <p class="faint" style="font-size:12.5px;margin-top:14px">Bản sao lưu gồm mọi thứ trừ Nhật ký. Phiên bản ${esc(meta.version || '')}</p>
     </section>`;
 }
 
-function bindData() {}
+function bindData(el) {
+  const card = el.querySelector('[data-card=data]');
+  const input = card.querySelector('[data-file=restore]');
+  card.addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-act]');
+    if (!b) return;
+    if (b.dataset.act === 'restore') { input.click(); return; }
+    b.disabled = true;
+    try {
+      if (b.dataset.act === 'backup') {
+        await downloadBackup();
+        await refresh();
+        toast('Đã tải bản sao lưu. Hãy cất file này ở nơi an toàn (VD Google Drive).');
+      } else if (b.dataset.act === 'excel') {
+        await downloadExcel();
+      }
+    } catch (err) { showError(err); } finally { b.disabled = false; }
+  });
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    input.value = '';
+    if (!file) return;
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      showError(new Error('File này không phải bản sao lưu của app (không đọc được).'));
+      return;
+    }
+    const c = data?.collections || {};
+    const ok = await confirmBox({
+      title: 'Khôi phục dữ liệu?',
+      message: `Toàn bộ dữ liệu hiện tại${multi() ? ' của tất cả các nhà' : ''} sẽ được thay bằng dữ liệu trong file <b>${esc(file.name)}</b>`
+        + `${data?.exported_at ? ` (sao lưu ngày ${esc(fmtBackup(data.exported_at))})` : ''}: `
+        + `${(c.properties || []).length} nhà, ${(c.rooms || []).length} phòng, ${(c.invoices || []).length} hoá đơn. `
+        + 'Nên tải bản sao lưu dữ liệu hiện tại trước khi khôi phục.',
+      ok: 'Khôi phục', danger: true,
+    });
+    if (!ok) return;
+    const wait = modal({ title: 'Đang khôi phục…', size: 'narrow', dismissable: false, body: '<p class="muted">Vui lòng chờ trong giây lát.</p>' });
+    try {
+      await api.post('/api/restore', data);
+      wait.close();
+      await refresh();
+      toast('Đã khôi phục dữ liệu.');
+      location.hash = '#/';
+    } catch (err) {
+      wait.close();
+      showError(err);
+    }
+  });
+}

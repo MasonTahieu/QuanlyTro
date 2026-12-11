@@ -144,6 +144,13 @@ function scenario() {
   add('chu', 'GET', '/api/activity?limit=5');
   add('chu', 'GET', '/api/activity?user=11&limit=3');
   add('chu', 'GET', '/api/activity?property_id=1&limit=4');
+  // Sao lưu, sửa vài thứ, rồi khôi phục: phải qua được luật bảo mật.
+  add('chu', 'GET', '/api/backup');
+  add('chu', 'POST', '/api/rooms', { code: 'P99', property_id: 2 });
+  add('chu', 'POST', '/api/users', { name: 'Dũng', email: 'dung@nha.test', property_ids: [2] });
+  add('chu', 'POST', '/api/restore', '$BACKUP');
+  add('anh', 'GET', '/api/state');
+  add('chu', 'GET', '/api/state');
   return s;
 }
 
@@ -165,24 +172,30 @@ test('backend trên Firestore (có luật bảo mật) giống backend trên b�
     backends[who] = createBackend({ store: stores[who], ids: fsIds, clock });
   }
 
-  const memIdent = (who) => (who === 'chu' ? { owner: true } : { owner: false, user: mem.get('members', people[who]) });
+  const memIdent = (who) => (who === 'chu' ? { owner: true, email: OWNER } : { owner: false, user: mem.get('members', people[who]) });
   // Bộ đếm của bản bộ nhớ phải chạy song song với bản Firestore: dùng cùng kiểu đếm.
   const memIdsCounter = { n: 1000, next() { this.n += 1; return this.n; } };
   const memB = createBackend({ store: mem, ids: memIdsCounter, clock });
 
   let newUser = null;
   let step = 0;
+  const saved = {};
   for (const call of scenario()) {
     step += 1;
     const path = newUser ? call.path.replace('NEWUSER', newUser) : call.path;
     const label = `#${step} ${call.as} ${call.method} ${path}`;
-    const expected = await memB.handle(call.method, path, structuredClone(call.body ?? null), memIdent(call.as));
+    const body = (side) => (call.body === '$BACKUP' ? saved[side] : structuredClone(call.body ?? null));
+    const expected = await memB.handle(call.method, path, body('mem'), memIdent(call.as));
     await stores[call.as].sync();
-    const got = await backends[call.as].handle(call.method, path, structuredClone(call.body ?? null),
+    const got = await backends[call.as].handle(call.method, path, body('fs'),
       call.as === 'chu' ? { owner: true, email: OWNER } : { owner: false, user: stores[call.as].get('members', people[call.as]) });
     assert.equal(got.status, expected.status, `${label}: ${JSON.stringify(got.body)} / ${JSON.stringify(expected.body)}`);
     assert.deepStrictEqual(strip(JSON.parse(JSON.stringify(got.body))), strip(JSON.parse(JSON.stringify(expected.body))), label);
-    if (path === '/api/users' && got.status === 200) newUser = got.body.id;
+    if (path === '/api/users' && got.status === 200 && !newUser) newUser = got.body.id;
+    if (path === '/api/backup') {
+      saved.mem = JSON.parse(JSON.stringify(expected.body.backup));
+      saved.fs = JSON.parse(JSON.stringify(got.body.backup));
+    }
   }
   assert.equal(memIdsCounter.n, fsIds.n, 'hai bản phải cấp cùng số mã');
 
