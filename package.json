@@ -5,7 +5,9 @@
   "scripts": {
     "test": "firebase emulators:exec --only firestore --project demo-nhatro \"node --test --test-concurrency=1 test/*.test.js\"",
     "vendor": "node scripts/vendor-firebase.mjs",
-    "dev": "bash scripts/dev.sh"
+    "dev": "bash scripts/dev.sh",
+    "export-old": "node scripts/export-sqlite.mjs",
+    "deploy": "firebase deploy --only firestore:rules,firestore:indexes,hosting --project quan-ly-nha-tro-5f237"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",

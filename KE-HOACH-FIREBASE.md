@@ -268,3 +268,35 @@ Lập ngày 11/12/2026. Trạng thái: chờ duyệt.
   - Bài trên trình giả lập (`test/firestore-store.test.js`) có thêm bước sao lưu, khôi phục qua luật bảo mật thật.
   - `npm test`: 52 bài đạt (2 bài dữ liệu thật chỉ chạy khi đặt `NHATRO_REAL_DB`).
 - **Giai đoạn 5 dùng lại phần này:** chuyển dữ liệu thật bằng cách xuất `data/nhatro.db` ra file JSON đúng định dạng sao lưu, rồi chủ nhà bấm Khôi phục.
+
+## Giai đoạn 5: chuyển dữ liệu và đưa lên mạng (phần của mình đã xong)
+
+- **Đã đưa lên mạng:** https://quan-ly-nha-tro-5f237.web.app (luật bảo mật, chỉ mục, trang web).
+  - Cơ sở dữ liệu thật vẫn trống. Chưa ai được thêm vào app nên chưa ai mở được dữ liệu.
+  - Đã kiểm tra: trang tải không lỗi, tiêu đề bảo mật đúng, trang đăng nhập của Firebase (`/__/auth/handler`) chạy.
+- **Script chuyển dữ liệu** `scripts/export-sqlite.mjs` (`npm run export-old`):
+  - Chép `data/nhatro.db` sang thư mục tạm rồi đọc, ghi file sao lưu JSON vào `migration/`. Thư mục này không đưa lên GitHub.
+  - Báo lỗi nếu app cũ có tài khoản người quản lý, vì app mới cần email Google của họ (dữ liệu hiện tại chưa có ai).
+  - `test/migrate.test.js`: chuyển rồi khôi phục vào app mới. Phòng, người thuê, hoá đơn, công nợ, thu chi giống hệt app cũ tính, trên dữ liệu ngẫu nhiên và bản sao dữ liệu thật.
+  - Đã tạo sẵn `migration/sao-luu-tu-app-cu-20261211.json` từ dữ liệu ngày 11/12/2026: 1 nhà, 10 phòng, 12 người thuê, 61 hoá đơn, 52 lần thu, 22 khoản thu chi. Đến ngày chuyển nên chạy lại để lấy dữ liệu mới nhất.
+- **Cập nhật app sau này:** sửa code, chạy `npm test`, tăng phiên bản ở `app/static/js/version.js` và `app/static/version.json`, rồi `npm run deploy`. Trang đang mở sẽ nhắc tải lại.
+
+### Việc bạn cần làm (khoảng 10 phút)
+
+1. **Tạo tài khoản chủ nhà** (chỉ làm một lần, vì chưa có ai đủ quyền tạo):
+   - Mở Firebase console > Firestore Database > Start collection, tên collection `members`.
+   - Document ID: email Google bạn sẽ dùng, viết thường, VD `ten@gmail.com`.
+   - Các trường:
+     - `id` (number) = 1
+     - `name` (string) = Chủ nhà
+     - `email` (string) = email đó
+     - `role` (string) = owner
+     - `property_ids` (array) = để trống
+     - `active` (boolean) = true
+2. **Đăng nhập thử:** mở https://quan-ly-nha-tro-5f237.web.app, bấm "Đăng nhập bằng Google", chọn đúng email trên. App sẽ trống (chưa có nhà nào).
+3. **Ngày chuyển** (nên chọn sau khi thu xong tiền tháng):
+   - Trên máy tính, chạy `npm run export-old` trong thư mục `.worktrees/firebase` để lấy dữ liệu mới nhất. Hoặc nhờ mình chạy.
+   - Trong app mới, vào Cài đặt > Dữ liệu và sao lưu > Khôi phục từ bản sao lưu, chọn file trong `migration/`.
+   - So vài con số với app cũ: tổng còn phải thu ở Tổng quan, công nợ từng người thuê, thu chi từng tháng ở Báo cáo.
+   - Từ hôm đó chỉ nhập vào app mới. Giữ app cũ thêm 1–2 tháng để đối chiếu.
+4. **Thêm người nhà:** Cài đặt > Người quản lý > Thêm, nhập email Google của họ, rồi gửi hướng dẫn app hiện ra.
