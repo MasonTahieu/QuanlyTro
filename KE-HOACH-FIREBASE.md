@@ -279,6 +279,10 @@ Lập ngày 11/12/2026. Trạng thái: chờ duyệt.
   - Báo lỗi nếu app cũ có tài khoản người quản lý, vì app mới cần email Google của họ (dữ liệu hiện tại chưa có ai).
   - `test/migrate.test.js`: chuyển rồi khôi phục vào app mới. Phòng, người thuê, hoá đơn, công nợ, thu chi giống hệt app cũ tính, trên dữ liệu ngẫu nhiên và bản sao dữ liệu thật.
   - Đã tạo sẵn `migration/sao-luu-tu-app-cu-20261211.json` từ dữ liệu ngày 11/12/2026: 1 nhà, 10 phòng, 12 người thuê, 61 hoá đơn, 52 lần thu, 22 khoản thu chi. Đến ngày chuyển nên chạy lại để lấy dữ liệu mới nhất.
+- **Đăng nhập Google trên `web.app`:** app đặt `authDomain` bằng chính địa chỉ đang mở, để đăng nhập chạy được trên Safari và iPhone. Vì vậy OAuth client "Web client (auto created by Google Service)" trong Google Cloud > Google Auth Platform > Clients phải có thêm:
+  - nguồn `https://quan-ly-nha-tro-5f237.web.app`;
+  - địa chỉ quay về `https://quan-ly-nha-tro-5f237.web.app/__/auth/handler`.
+  Thiếu thì Google báo `Error 400: redirect_uri_mismatch`. Đã thêm ngày 11/12/2026.
 - **Cập nhật app sau này:** sửa code, chạy `npm test`, tăng phiên bản ở `app/static/js/version.js` và `app/static/version.json`, rồi `npm run deploy`. Trang đang mở sẽ nhắc tải lại.
 
 ### Việc bạn cần làm (khoảng 10 phút)
