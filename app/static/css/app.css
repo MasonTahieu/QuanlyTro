@@ -491,6 +491,8 @@ select.input { padding-right: 30px; -webkit-appearance: none; appearance: none; 
 .login-fields { display: grid; gap: 12px; margin: 18px 0 8px; text-align: left; }
 .login-fields .input { height: 46px; font-size: 16px; }
 .login-btn { width: 100%; height: 46px; margin-top: 6px; }
+.google-btn { gap: 10px; font-weight: 600; }
+.google-btn .g-logo { flex: none; }
 .login-foot { font-size: 13px; margin-top: 18px; }
 
 /* ---------- cài đặt ---------- */

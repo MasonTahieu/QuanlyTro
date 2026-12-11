@@ -1,5 +1,5 @@
 // Khởi động app: kiểm tra đăng nhập, tải dữ liệu, điều hướng giữa các màn hình.
-import { api } from './api.js';
+import * as cloud from './cloud.js';
 import { roomsOwing } from './common.js';
 import { openInvoice } from './invoice.js';
 import {
@@ -7,7 +7,7 @@ import {
 } from './store.js';
 import { closeAllModals, icon, modal, showError } from './ui.js';
 import { currentPeriod, esc, sum, vnd } from './util.js';
-import { APP_VERSION, compareVersions } from './version.js';
+import { APP_VERSION, compareVersions, latestVersion } from './version.js';
 import * as activity from './views/activity.js';
 import * as billing from './views/billing.js';
 import * as dashboard from './views/dashboard.js';
@@ -46,11 +46,9 @@ function navItems() {
     .map((n) => (n.key === 'cai-dat' ? { ...n, label: 'Tài khoản', icon: 'user' } : n));
 }
 
-/** Có nút Đăng xuất không: dùng trên máy khác, hoặc app chạy ở chế độ máy chủ (ai cũng phải đăng nhập). */
-function canLogout() {
-  const m = S()?.meta || {};
-  return Boolean(m.server_mode || !m.local);
-}
+/** Ai cũng đăng nhập bằng Google nên luôn có nút Đăng xuất. */
+const canLogout = () => true;
+const SYNC_EVERY = 2 * 60 * 1000; // tải phần thay đổi từ máy khác mỗi 2 phút khi đang mở app
 
 const $ = (id) => document.getElementById(id);
 let current = null;
@@ -219,10 +217,8 @@ function updateChrome(section = current?.section ?? '') {
   $('tabbar').innerHTML = `${nav.filter((n) => TAB_KEYS.includes(n.key)).map((n) => `
     <a href="#/${n.key}" ${n.key === section ? 'aria-current="page"' : ''}>${icon(n.icon, 'lg')}<span>${n.label}</span></a>`).join('')}
     <button type="button" data-act="more" ${TAB_KEYS.includes(section) ? '' : 'aria-current="page"'}>${icon('menu', 'lg')}<span>Thêm</span></button>`;
-  const last = d.meta.last_backup;
-  const who = isOwner()
-    ? `<div>${last ? `Sao lưu tự động ${esc(last.slice(8, 10))}/${esc(last.slice(5, 7))} lúc ${esc(last.slice(11, 16))}` : 'Chưa có bản sao lưu'}</div>`
-    : `<div class="foot-user">${icon('user')}<span>${esc(me().name)}</span></div>`;
+  const email = cloud.info().email || '';
+  const who = `<div class="foot-user" title="${esc(email)}">${icon('user')}<span>${esc(isOwner() ? email : me().name)}</span></div>`;
   $('sidebar-foot').innerHTML = `
     ${who}
     ${canLogout() ? `<button type="button" data-act="logout">${icon('exit')} Đăng xuất</button>` : ''}`;
@@ -242,19 +238,24 @@ function openMore() {
   m.el.querySelector('[data-act=logout]')?.addEventListener('click', () => { m.close(); logout(); });
 }
 
-async function logout() {
-  try { await api.post('/api/logout'); } catch { /* bỏ qua */ }
+export async function logout() {
   store.data = null;
-  showLogin();
+  try { await cloud.logOut(); } catch { /* bỏ qua */ }
+  location.reload();
 }
 
-function showLogin(session = null) {
+/** Màn đăng nhập. state: {status: 'signed-out' | 'not-member' | 'locked', email}. */
+function showLogin(state = { status: 'signed-out' }) {
   if (loginShown || versionShown) return;
   loginShown = true;
   closeAllModals();
   $('shell').hidden = true;
   $('boot')?.remove();
-  renderLogin($('login-root'), () => start().catch(fatal), session?.has_managers !== undefined ? session : null);
+  renderLogin($('login-root'), state, {
+    signIn: () => cloud.signIn(),
+    logout,
+    onReady: () => start().catch(fatal),
+  });
 }
 
 async function start() {
@@ -269,35 +270,46 @@ async function start() {
   billing.sendPendingReadings();
 }
 
-/**
- * Trình duyệt đang dùng giao diện khác phiên bản với app đang chạy:
- * - app đang chạy cũ hơn: bản cũ chưa tắt sau khi cập nhật, cần mở lại app trên máy tính;
- * - app đang chạy mới hơn: trang này mở từ trước khi cập nhật, chỉ cần tải lại.
- */
-function showVersionScreen(serverVersion) {
+/** Đã có bản app mới trên máy chủ: trang này mở từ trước khi cập nhật, cần tải lại. */
+function showVersionScreen() {
   if (versionShown) return;
   versionShown = true;
   closeAllModals();
   $('shell').hidden = true;
   $('login-root').replaceChildren();
   const box = $('boot') || $('login-root');
-  const newer = compareVersions(serverVersion, APP_VERSION) > 0;
-  box.innerHTML = newer ? `
+  box.innerHTML = `
     <div class="login"><div class="login-card">
       <div class="brand-name">App vừa được cập nhật</div>
-      <p class="muted" style="margin:10px 0 18px">Tải lại trang để dùng bản mới.</p>
+      <p class="muted" style="margin:10px 0 18px">Tải lại trang để dùng bản mới. Những gì bạn đã ghi vẫn được giữ.</p>
       <button type="button" class="btn primary login-btn" data-act="reload">Tải lại trang</button>
-    </div></div>` : `
-    <div class="login"><div class="login-card">
-      <div class="brand-name">Cần mở lại app</div>
-      <p class="muted" style="margin:10px 0 12px">App đã được cập nhật nhưng bản cũ vẫn đang chạy trên máy tính, nên chưa dùng được.</p>
-      <ol class="steps" style="text-align:left;margin:0 0 18px">
-        <li>Trên máy tính chạy app, đóng cửa sổ Terminal của app (bấm "Kết thúc" nếu máy hỏi).</li>
-        <li>Bấm đúp file <b>Mở App Quản Lý Nhà Trọ.command</b>.</li>
-      </ol>
-      <button type="button" class="btn primary login-btn" data-act="reload">Đã mở lại, tải lại trang</button>
     </div></div>`;
   box.querySelector('[data-act=reload]').addEventListener('click', () => location.reload());
+}
+
+async function checkVersion() {
+  const latest = await latestVersion();
+  if (latest && compareVersions(latest, APP_VERSION) > 0) {
+    showVersionScreen();
+    return false;
+  }
+  return true;
+}
+
+/** Tải phần thay đổi từ máy khác; có gì mới thì vẽ lại. */
+let syncing = false;
+async function syncNow() {
+  if (syncing || !store.data || loginShown || versionShown) return;
+  syncing = true;
+  try {
+    lastLoad = Date.now();
+    if (await cloud.sync()) await refresh();
+  } catch (err) {
+    if (err.status === 401) showLogin();
+    else console.warn('Không tải được thay đổi', err);
+  } finally {
+    syncing = false;
+  }
 }
 
 function fatal(err) {
@@ -320,6 +332,13 @@ hooks.versionMismatch = showVersionScreen;
 
 window.addEventListener('hashchange', () => { closeAllModals(); closeHouseMenu(false); render(); });
 window.addEventListener('auth-required', () => showLogin());
+// Lần ghi đã báo xong (lúc mất mạng) nhưng sau đó máy chủ từ chối: báo và tải lại dữ liệu.
+cloud.onWriteError((err) => {
+  showError(err);
+  if (store.data) refresh().catch(() => {});
+});
+window.addEventListener('online', () => syncNow());
+setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, SYNC_EVERY);
 
 document.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]');
@@ -345,23 +364,25 @@ $('view').addEventListener('keydown', (e) => {
   else openInvoice(Number(row.dataset.inv));
 });
 
-// Quay lại tab sau một lúc: tải lại dữ liệu (có thể đã sửa trên thiết bị khác).
+// Quay lại tab sau một lúc: xem có bản app mới không, tải phần dữ liệu đã sửa trên thiết bị khác.
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !store.data || loginShown || versionShown) return;
   if (Date.now() - lastLoad < 30000) return;
-  lastLoad = Date.now();
-  try { await refresh(); } catch (err) { if (err.status !== 401) showError(err); }
+  if (await checkVersion()) syncNow();
 });
+
+// Lưu giao diện app trong máy để mở được cả khi mất mạng.
+if ('serviceWorker' in navigator && !cloud.info().local) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 
 (async function boot() {
   try {
-    const ping = await api.get('/api/ping');
-    if (String(ping?.version || '0') !== APP_VERSION) { showVersionScreen(ping?.version); return; }
-    const session = await api.get('/api/session');
-    if (!session.authenticated) { showLogin(session); return; }
+    if (!(await checkVersion())) return;
+    const res = await cloud.init();
+    if (res.status !== 'ready') { showLogin(res); return; }
     await start();
   } catch (err) {
-    if (err.status === 401) showLogin();
-    else fatal(err);
+    fatal(err);
   }
 }());

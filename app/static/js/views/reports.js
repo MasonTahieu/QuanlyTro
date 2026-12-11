@@ -80,7 +80,6 @@ function renderYear(el) {
   const catMax = Math.max(1, ...catRows.map((c) => c[1]));
   const hasData = T.thu || T.chi || T.billed;
   const houses = showHouse() ? houseTotals(y) : null;
-  const exportHref = `/api/export.xlsx${currentProp() && multi() ? `?property_id=${currentProp().id}` : ''}`;
   const drill = (label) => `<span class="drill">${label}${icon('right')}</span>`;
 
   el.innerHTML = `
@@ -89,7 +88,6 @@ function renderYear(el) {
       sub: 'Tiền thu tính theo ngày nhận tiền thực tế; doanh thu theo phòng tính theo tháng của hoá đơn.',
       actions: `
         ${yearPicker(view.year)}
-        ${isOwner() ? `<a class="btn" href="${exportHref}" download>${icon('download')}Xuất Excel${currentProp() && multi() ? ` nhà ${esc(currentProp().code)}` : ''}</a>` : ''}
         <button type="button" class="btn" data-act="add-thu">${icon('plus')}Khoản thu</button>
         <button type="button" class="btn primary" data-act="add-chi">${icon('plus')}Khoản chi</button>`,
     })}

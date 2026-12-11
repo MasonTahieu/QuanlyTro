@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project demo-nhatro \"node --test --test-concurrency=1 test/*.test.js\""
+    "test": "firebase emulators:exec --only firestore --project demo-nhatro \"node --test --test-concurrency=1 test/*.test.js\"",
+    "vendor": "node scripts/vendor-firebase.mjs",
+    "dev": "bash scripts/dev.sh"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",

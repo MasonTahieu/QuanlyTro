@@ -209,3 +209,39 @@ Lập ngày 11/12/2026. Trạng thái: chờ duyệt.
   - `test/users.test.js`: thêm, sửa, khoá, xoá người quản lý theo email.
 - **Chỉ mục ghép thêm:** `properties (id, updated_at)` để người quản lý đồng bộ; `activity (user_id/property_id, id giảm dần)` cho màn Nhật ký.
 - **Việc của giai đoạn 5:** khi chuyển dữ liệu, tạo thêm `config/people` và `config/summary` từ dữ liệu thật.
+
+## Giai đoạn 3: nối giao diện (đã xong phần chạy trên máy)
+
+- **Đăng nhập Google** (`app/static/js/views/login.js`, `cloud.js`):
+  - Email chưa được thêm vào app hoặc tài khoản đã bị khoá thì thấy thông báo, kèm nút đăng xuất để chọn tài khoản khác.
+  - App đã cài lên màn hình chính dùng cách chuyển trang thay cho cửa sổ bật lên.
+  - Đăng xuất thì xoá dữ liệu đã lưu trong máy.
+- **Gọi chức năng:** `app/static/js/api.js` gọi thẳng backend JS trong trình duyệt, giữ nguyên cách gọi `api.get/post/put/del('/api/...')` nên các màn hình gần như không phải sửa.
+- **Đồng bộ:**
+  - Dữ liệu lưu trong máy (IndexedDB của Firestore). Mở app thì lấy ngay từ máy, rồi chỉ tải phần thay đổi.
+  - Tự tải phần thay đổi mỗi 2 phút khi đang mở app, khi quay lại app và khi có mạng lại.
+- **Mất mạng:**
+  - Giao diện được lưu bằng service worker (`app/static/sw.js`), nên mở được app khi không có mạng.
+  - Ghi lúc mất mạng thì Firestore giữ lại và tự gửi khi có mạng. Nếu sau đó máy chủ từ chối, app báo lỗi và tải lại dữ liệu.
+- **Phiên bản:**
+  - `app/static/version.json` luôn được tải mới. Thấy bản mới hơn `APP_VERSION` (trong `js/version.js`) thì app nhắc tải lại trang.
+  - Mỗi lần cập nhật phải tăng cả hai chỗ.
+- **Cài đặt:**
+  - Thêm, sửa người quản lý bằng email Google; sau khi thêm, app hiện hướng dẫn để gửi cho người đó.
+  - Bỏ mã PIN, mật khẩu, mở từ xa.
+  - Thêm thẻ "Mở app trên điện thoại" có mã QR.
+  - Sao lưu và xuất Excel làm lại ở giai đoạn 4.
+- **Thư viện Firebase** chép vào `app/static/vendor/firebase/` (`npm run vendor`), để không tải mã từ nơi khác.
+- **Hosting** (`firebase.json`):
+  - thư mục `app/static`;
+  - CSP chỉ cho phép mã của app và các địa chỉ đăng nhập, Firestore của Google;
+  - mọi file đều kiểm tra bản mới mỗi lần mở (`no-cache`).
+- **Cấu hình web** của Firebase nằm trong `js/firebase-config.js`. Các giá trị này công khai theo thiết kế của Firebase; dữ liệu được bảo vệ bằng đăng nhập và `firestore.rules`.
+- **Chạy thử trên máy, không đụng dữ liệu thật:** `npm run dev`.
+  - Lệnh này chạy trình giả lập Firestore, đăng nhập và trang web (http://127.0.0.1:5055), rồi nạp dữ liệu giả.
+  - Mở bảng điều khiển của trình duyệt, gõ `nhatroTest.signIn('chu@nha.test')` (chủ nhà) hoặc `nhatroTest.signIn('an@nha.test')` (người quản lý).
+- **Đã thử trên trình giả lập:**
+  - Chủ nhà đăng nhập, xem Tổng quan, ghi khoản chi, thêm người quản lý bằng email.
+  - Người quản lý mới đăng nhập, chỉ thấy các mục được phép, ghi khoản chi. Dữ liệu lên Firestore đúng người ghi và đúng giờ máy chủ.
+  - Email chưa được thêm thì bị chặn.
+- **Còn phải thử sau khi đưa lên mạng (giai đoạn 5):** cửa sổ đăng nhập Google thật, trên máy tính và điện thoại; ghi khi tắt mạng rồi bật lại.

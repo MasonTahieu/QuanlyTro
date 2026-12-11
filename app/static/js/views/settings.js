@@ -1,6 +1,7 @@
 // Cài đặt: các nhà trọ; cài đặt riêng từng nhà (thông tin, đơn giá, ngân hàng, hoá đơn);
 // cài đặt chung (hạng mục, nhắc hạn, điện thoại, dữ liệu).
 import { api } from '../api.js';
+import * as cloud from '../cloud.js';
 import { houseTag, pageHead } from '../common.js';
 import { asciiNote, qrSvg, vietQrPayload } from '../qr.js';
 import {
@@ -90,7 +91,6 @@ export function render(el) {
   const p = editingProp();
   view.pid = p.id;
   const st = p.settings;
-  const local = d.meta.local;
   const many = multi();
   el.innerHTML = `
     ${pageHead({ title: 'Cài đặt', sub: 'Các nhà trọ, người quản lý, đơn giá, tài khoản nhận tiền, mẫu hoá đơn và dữ liệu của app' })}
@@ -125,8 +125,8 @@ export function render(el) {
           ${alertsCard(d.settings.alerts || {})}
         </div>
         <div class="settings-col">
-          ${remoteCard(d.settings.remote || {}, local)}
-          ${dataCard(d.meta, local)}
+          ${phoneCard()}
+          ${dataCard(d.meta)}
         </div>
       </div>
     </section>`;
@@ -143,8 +143,8 @@ export function render(el) {
   bindAlerts(el);
   bindBank(el);
   bindCategories(el);
-  bindRemote(el, local);
-  bindData(el, local, p);
+  bindPhone(el);
+  bindData(el);
 }
 
 // ---------------------------------------------------------------------------
@@ -186,7 +186,6 @@ function housesCard() {
         <td data-label="Trạng thái">${h.active ? '<span class="chip pen">Đang dùng</span>' : '<span class="chip muted">Đã ngừng dùng</span>'}</td>
         <td class="act">
           <button type="button" class="btn sm" data-edit-house="${h.id}">${icon('edit')}Sửa cài đặt</button>
-          ${d.properties.length > 1 ? `<a class="btn sm ghost icon" href="/api/export.xlsx?property_id=${h.id}" download aria-label="Xuất Excel ${esc(houseName(h))}" title="Xuất Excel riêng nhà này">${icon('download')}</a>` : ''}
           ${d.properties.length > 1 ? `<button type="button" class="btn sm ghost" data-toggle-house="${h.id}">${h.active ? 'Ngừng dùng' : 'Dùng lại'}</button>` : ''}
           ${!used && d.properties.length > 1 ? `<button type="button" class="btn sm ghost icon danger" data-del-house="${h.id}" aria-label="Xoá ${esc(houseName(h))}">${icon('trash')}</button>` : ''}
         </td>
@@ -277,12 +276,11 @@ function userHasHistory(userId) {
 function usersCard() {
   const d = S();
   const users = d.users || [];
-  const remoteOn = d.meta.server_mode || d.settings.remote?.enabled;
   const rows = users.map((u) => {
     const hs = u.property_ids.map((id) => d.propertyById.get(id)).filter(Boolean);
     return `
       <tr class="${u.active ? '' : 'is-off'}">
-        <td class="strong">${esc(u.name)}<span class="sub">Tên đăng nhập: ${esc(u.username)}${u.phone ? `, ${esc(u.phone)}` : ''}</span></td>
+        <td class="strong">${esc(u.name)}<span class="sub">${esc(u.email)}${u.phone ? `, ${esc(u.phone)}` : ''}</span></td>
         <td data-label="Nhà được giao">${hs.length ? hs.map((h) => `<span class="user-house">${multi() ? houseTag(h) : ''}${esc(h.name)}</span>`).join('') : '<span class="faint">Chưa giao nhà nào</span>'}</td>
         <td data-label="Đăng nhập gần nhất">${u.active
     ? (u.last_login ? esc(fmtDateTime(u.last_login)) : '<span class="faint">Chưa đăng nhập</span>')
@@ -299,7 +297,7 @@ function usersCard() {
       <div class="card-head">
         <div>
           <h2 id="users-title">Người quản lý</h2>
-          <p class="desc">Tài khoản riêng cho người trông nhà. Họ chỉ thấy các nhà được giao, được thêm người thuê, lập hoá đơn, thu tiền và ghi khoản chi; không xoá được gì và không đổi được cài đặt. Mọi việc họ làm được ghi vào Nhật ký.</p>
+          <p class="desc">Người trông nhà đăng nhập bằng tài khoản Google của họ. Họ chỉ thấy các nhà được giao, được thêm người thuê, lập hoá đơn, thu tiền và ghi khoản chi; không xoá được gì và không đổi được cài đặt. Mọi việc họ làm được ghi vào Nhật ký.</p>
         </div>
         <button type="button" class="btn" data-act="add-user">${icon('plus')}Thêm người quản lý</button>
       </div>
@@ -308,7 +306,6 @@ function usersCard() {
           <thead><tr><th>Người quản lý</th><th>Nhà được giao</th><th>Đăng nhập gần nhất</th><th class="act"><span class="sr-only">Thao tác</span></th></tr></thead>
           <tbody>${rows}</tbody>
         </table>` : '<p class="card-empty">Chưa có người quản lý nào. Bạn vẫn dùng app một mình như bình thường.</p>'}
-      ${users.length && !remoteOn ? `<p class="card-note">${icon('info')}<span>Người quản lý đăng nhập trên điện thoại của họ, nên cần bật "Cho phép mở từ điện thoại" trong mục Mở app trên điện thoại bên dưới.</span></p>` : ''}
     </section>`;
 }
 
@@ -327,7 +324,7 @@ function bindUsers(el) {
         if (u.active) {
           const ok = await confirmBox({
             title: `Khoá tài khoản của ${esc(u.name)}?`,
-            message: `${esc(u.name)} sẽ bị đăng xuất khỏi mọi thiết bị và không đăng nhập được nữa cho đến khi bạn mở khoá. Những gì người này đã ghi vẫn được giữ.`,
+            message: `${esc(u.name)} sẽ không mở được dữ liệu của app nữa cho đến khi bạn mở khoá. Những gì người này đã ghi vẫn được giữ.`,
             ok: 'Khoá tài khoản', danger: true,
           });
           if (!ok) return;
@@ -351,23 +348,6 @@ function bindUsers(el) {
   });
 }
 
-/** Mật khẩu ngẫu nhiên dễ đọc (bỏ các chữ dễ nhầm như l, 1, o, 0), dạng "k7mp-2qax". */
-function randomPassword() {
-  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-  const bytes = new Uint8Array(8);
-  crypto.getRandomValues(bytes);
-  const s = [...bytes].map((n) => chars[n % chars.length]).join('');
-  return `${s.slice(0, 4)}-${s.slice(4)}`;
-}
-
-/** Gợi ý tên đăng nhập từ tên: "Nguyễn Văn An" -> "an.nguyen". */
-function suggestUsername(name) {
-  const words = noAccent(name).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  if (!words.length) return '';
-  const u = words.length > 1 ? `${words[words.length - 1]}.${words[0]}` : words[0];
-  return u.slice(0, 30);
-}
-
 function openUserForm(u = null) {
   const d = S();
   const houses = d.properties.filter((h) => h.active || u?.property_ids.includes(h.id));
@@ -381,15 +361,9 @@ function openUserForm(u = null) {
             <input id="u-name" name="name" class="input" maxlength="100" value="${esc(u?.name || '')}" placeholder="VD: Nguyễn Văn An"></div>
           <div class="field"><label for="u-phone">Số điện thoại</label>
             <input id="u-phone" name="phone" type="tel" class="input" maxlength="30" value="${esc(u?.phone || '')}"></div>
-          <div class="field"><label for="u-username" class="req">Tên đăng nhập</label>
-            <input id="u-username" name="username" class="input" maxlength="30" autocapitalize="none" spellcheck="false" value="${esc(u?.username || '')}">
-            <span class="hint">Chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang.</span></div>
-          <div class="field"><label for="u-pass" class="${u ? '' : 'req'}">${u ? 'Mật khẩu mới' : 'Mật khẩu'}</label>
-            <div class="pass-row">
-              <input id="u-pass" name="password" class="input" maxlength="100" autocomplete="new-password" spellcheck="false" ${u ? 'placeholder="Để trống nếu giữ nguyên"' : ''}>
-              <button type="button" class="btn sm" data-act="gen">Tạo ngẫu nhiên</button>
-            </div>
-            <span class="hint">Ít nhất 6 ký tự.${u ? ' Đặt mật khẩu mới sẽ đăng xuất người này khỏi mọi thiết bị.' : ''}</span></div>
+          <div class="field full"><label for="u-email" class="req">Email Google</label>
+            <input id="u-email" name="email" type="email" class="input" maxlength="100" autocapitalize="none" spellcheck="false" value="${esc(u?.email || '')}" placeholder="VD: an.nguyen@gmail.com">
+            <span class="hint">Người này đăng nhập app bằng đúng tài khoản Google có email này.</span></div>
           <fieldset class="field full plain">
             <legend class="req">Nhà được giao</legend>
             <div class="check-list">${houses.map((h) => `
@@ -401,56 +375,44 @@ function openUserForm(u = null) {
         <p class="form-error"></p>
       </form>`,
     foot: `<button type="button" class="btn" data-close>Huỷ</button>
-           <button type="submit" form="user-form" class="btn primary">${u ? 'Lưu thay đổi' : 'Tạo tài khoản'}</button>`,
+           <button type="submit" form="user-form" class="btn primary">${u ? 'Lưu thay đổi' : 'Thêm người quản lý'}</button>`,
   });
   const form = m.el.querySelector('form');
-  let userTouched = Boolean(u);
-  form.username.addEventListener('input', () => { userTouched = true; });
-  form.name.addEventListener('input', () => {
-    if (!userTouched) form.username.value = suggestUsername(form.name.value);
-  });
-  m.el.querySelector('[data-act=gen]').addEventListener('click', () => {
-    form.password.value = randomPassword();
-    form.password.focus();
-    form.password.select();
-  });
   handleSubmit(form, m.el.querySelector('[type=submit]'), async () => {
     const name = form.name.value.trim();
     if (!name) throw new Error('Vui lòng nhập tên người quản lý.');
-    const username = form.username.value.trim().toLowerCase();
-    if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw new Error('Tên đăng nhập gồm 3 đến 30 ký tự: chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang.');
-    const password = form.password.value;
-    if (!u && !password) throw new Error('Vui lòng đặt mật khẩu, hoặc bấm "Tạo ngẫu nhiên".');
-    if (password && password.length < 6) throw new Error('Mật khẩu phải có ít nhất 6 ký tự.');
+    const email = form.email.value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email không hợp lệ, VD: ten@gmail.com.');
     const propertyIds = [...form.querySelectorAll('input[name=houses]:checked')].map((x) => Number(x.value));
     if (!propertyIds.length) throw new Error('Vui lòng chọn ít nhất một nhà giao cho người này quản lý.');
-    const body = { name, username, phone: form.phone.value.trim(), property_ids: propertyIds, ...(password ? { password } : {}) };
+    const body = { name, email, phone: form.phone.value.trim(), property_ids: propertyIds };
     if (u) await api.put(`/api/users/${u.id}`, body);
     else await api.post('/api/users', body);
     m.close();
     await refresh();
-    if (password) showLoginInfo(name, username, password, Boolean(u));
-    else toast(`Đã lưu tài khoản của ${name}.`);
+    if (u) toast(`Đã lưu tài khoản của ${name}.`);
+    else showLoginInfo(name, email);
   });
 }
 
-/** Sau khi tạo tài khoản / đặt mật khẩu mới: hiện thông tin để gửi cho người quản lý. */
-function showLoginInfo(name, username, password, reset) {
-  const text = `Tên đăng nhập: ${username}\nMật khẩu: ${password}`;
+/** Sau khi thêm người quản lý: hướng dẫn gửi cho người đó. */
+function showLoginInfo(name, email) {
+  const url = location.origin + location.pathname;
+  const text = `Mở ${url} rồi bấm "Đăng nhập bằng Google", chọn tài khoản ${email}.`;
   const m = modal({
-    title: reset ? `Mật khẩu mới của ${name}` : `Đã tạo tài khoản cho ${name}`,
+    title: `Đã thêm ${name}`,
     size: 'narrow',
     body: `
-      <p class="muted">Gửi thông tin này cho ${esc(name)}. Mật khẩu chỉ hiện một lần, app không lưu lại dạng đọc được.</p>
-      <dl class="kv login-info"><dt>Tên đăng nhập</dt><dd>${esc(username)}</dd><dt>Mật khẩu</dt><dd>${esc(password)}</dd></dl>
-      <p class="hint">Trên điện thoại, mở địa chỉ app (xem mục "Mở app trên điện thoại"), chọn "Người quản lý" rồi đăng nhập. Người quản lý tự đổi mật khẩu được trong mục Tài khoản.</p>`,
+      <p class="muted">Gửi cho ${esc(name)} hướng dẫn sau:</p>
+      <p class="login-info">Mở <b>${esc(url)}</b> rồi bấm "Đăng nhập bằng Google", chọn tài khoản <b>${esc(email)}</b>.</p>
+      <p class="hint">Trên điện thoại, sau khi mở app: iPhone bấm nút Chia sẻ rồi "Thêm vào MH chính"; Android bấm menu rồi "Thêm vào màn hình chính".</p>`,
     foot: `<button type="button" class="btn" data-act="copy">${icon('copy')}Sao chép</button>
            <button type="button" class="btn primary" data-close>Xong</button>`,
   });
   m.el.querySelector('[data-act=copy]').addEventListener('click', async () => {
     try {
       await copyText(text);
-      toast('Đã sao chép thông tin đăng nhập.');
+      toast('Đã sao chép hướng dẫn.');
     } catch (err) { showError(err); }
   });
 }
@@ -463,13 +425,13 @@ function renderAccount(el) {
   const u = me();
   const hs = (u.property_ids || []).map((id) => d.propertyById.get(id)).filter(Boolean);
   el.innerHTML = `
-    ${pageHead({ title: 'Tài khoản', sub: 'Thông tin đăng nhập và mật khẩu của bạn' })}
+    ${pageHead({ title: 'Tài khoản', sub: 'Tài khoản Google bạn dùng để mở app' })}
     <div class="settings-grid">
       <div class="settings-col">
         <section class="settings-card" data-card="me">
           <h2>${esc(u.name)}</h2>
           <dl class="kv account-kv">
-            <dt>Tên đăng nhập</dt><dd>${esc(u.username || '')}</dd>
+            <dt>Email</dt><dd>${esc(u.email || cloud.info().email || '')}</dd>
             <dt>Nhà được giao</dt><dd>${hs.map((h) => esc(h.name)).join('<br>') || '—'}</dd>
           </dl>
           <p class="desc" style="margin-top:14px">Bạn được thêm người thuê, ghi điện nước, lập và sửa hoá đơn, thu tiền và ghi khoản chi cho các nhà này. Việc xoá, thêm phòng và đổi cài đặt do chủ nhà làm.</p>
@@ -477,88 +439,14 @@ function renderAccount(el) {
         </section>
       </div>
       <div class="settings-col">
-        <form class="settings-card" data-card="password" novalidate>
-          <h2>Đổi mật khẩu</h2>
-          <p class="desc">Nếu quên mật khẩu hiện tại, hãy nhờ chủ nhà đặt lại.</p>
-          <input type="text" name="username" value="${esc(u.username || '')}" autocomplete="username" hidden>
-          <div class="field"><label for="p-cur" class="req">Mật khẩu hiện tại</label>
-            <input id="p-cur" name="current" type="password" class="input" autocomplete="current-password" maxlength="100"></div>
-          <div class="field" style="margin-top:12px"><label for="p-new" class="req">Mật khẩu mới</label>
-            <input id="p-new" name="password" type="password" class="input" autocomplete="new-password" maxlength="100">
-            <span class="hint">Ít nhất 6 ký tự. Các thiết bị khác đang đăng nhập sẽ bị đăng xuất.</span></div>
-          <div class="field" style="margin-top:12px"><label for="p-again" class="req">Nhập lại mật khẩu mới</label>
-            <input id="p-again" name="again" type="password" class="input" autocomplete="new-password" maxlength="100"></div>
-          <p class="form-error"></p>
-          <div class="actions"><button type="submit" class="btn primary">Đổi mật khẩu</button></div>
-        </form>
+        ${phoneCard()}
       </div>
     </div>`;
   el.querySelector('[data-act=logout-me]').addEventListener('click', async () => {
-    try { await api.post('/api/logout'); } catch { /* bỏ qua */ }
+    try { await cloud.logOut(); } catch { /* bỏ qua */ }
     location.reload();
   });
-  const form = el.querySelector('[data-card=password]');
-  handleSubmit(form, form.querySelector('[type=submit]'), async () => {
-    if (!form.current.value) throw new Error('Vui lòng nhập mật khẩu hiện tại.');
-    if (form.password.value.length < 6) throw new Error('Mật khẩu mới phải có ít nhất 6 ký tự.');
-    if (form.password.value !== form.again.value) throw new Error('Hai lần nhập mật khẩu mới không giống nhau.');
-    await api.put('/api/me/password', { current: form.current.value, password: form.password.value });
-    form.reset();
-    toast('Đã đổi mật khẩu.');
-  });
-}
-
-function openHouseForm() {
-  const d = S();
-  const taken = d.properties.map((h) => h.code);
-  const source = currentProp() || activeProps()[0];
-  const m = modal({
-    title: 'Thêm nhà',
-    body: `
-      <form id="house-form" novalidate>
-        <div class="form-grid">
-          <div class="field full"><label for="h-name" class="req">Tên nhà</label>
-            <input id="h-name" name="name" class="input" maxlength="100" placeholder="VD: Nhà Cầu Giấy" autocomplete="off"></div>
-          <div class="field"><label for="h-code" class="req">Mã nhà</label>
-            <input id="h-code" name="code" class="input" maxlength="6" autocomplete="off" style="text-transform:uppercase">
-            <span class="hint">1 đến 6 chữ cái hoặc số. Ghi kèm mã phòng khi xem nhiều nhà và trong nội dung chuyển khoản.</span></div>
-          <div class="field"><label for="h-phone">Số điện thoại</label>
-            <input id="h-phone" name="phone" type="tel" class="input" maxlength="30"></div>
-          <div class="field full"><label for="h-addr">Địa chỉ</label>
-            <input id="h-addr" name="address" class="input" maxlength="200"></div>
-          <div class="field full"><label for="h-copy">Đơn giá, phí dịch vụ, tài khoản nhận tiền và mẫu hoá đơn</label>
-            <select id="h-copy" name="copy_from" class="input">
-              ${d.properties.map((h) => `<option value="${h.id}" ${h.id === source?.id ? 'selected' : ''}>Chép từ ${esc(houseName(h))}</option>`).join('')}
-              <option value="0">Để trống, tự nhập sau</option>
-            </select>
-            <span class="hint">Sửa lại được trong mục "Cài đặt riêng của nhà" sau khi thêm.</span></div>
-        </div>
-        <p class="form-error"></p>
-      </form>`,
-    foot: `<button type="button" class="btn" data-close>Huỷ</button>
-           <button type="submit" form="house-form" class="btn primary">Thêm nhà</button>`,
-  });
-  const form = m.el.querySelector('form');
-  let codeTouched = false;
-  form.code.addEventListener('input', () => { codeTouched = true; });
-  form.name.addEventListener('input', () => {
-    if (!codeTouched) form.code.value = form.name.value.trim() ? suggestHouseCode(form.name.value, taken) : '';
-  });
-  handleSubmit(form, m.el.querySelector('[type=submit]'), async () => {
-    const name = form.name.value.trim();
-    if (!name) throw new Error('Vui lòng nhập tên nhà.');
-    const code = noAccent(form.code.value).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    if (code && code.length > 6) throw new Error('Mã nhà tối đa 6 ký tự.');
-    const res = await api.post('/api/properties', {
-      name, code, address: form.address.value.trim(), phone: form.phone.value.trim(),
-      copy_from: Number(form.copy_from.value),
-    });
-    m.close();
-    view.pid = res.id;
-    await store.load();
-    setScope(res.id);
-    toast(`Đã thêm ${houseName({ name })} (mã ${res.code}). Vào mục Phòng để thêm phòng cho nhà này.`);
-  });
+  bindPhone(el);
 }
 
 // ---------------------------------------------------------------------------
@@ -835,188 +723,37 @@ function bindCategories(el) {
 }
 
 // ---------------------------------------------------------------------------
-function remoteCard(remote, local) {
-  if (S().meta.server_mode) {
-    return `
-    <form class="settings-card" data-card="remote" novalidate>
-      <h2>Mã PIN của chủ nhà</h2>
-      <p class="desc">App đang chạy trên máy chủ nên ai cũng phải đăng nhập: chủ nhà dùng mã PIN này, người quản lý dùng tài khoản riêng. Đổi mã PIN sẽ đăng xuất các thiết bị khác đang dùng mã cũ.</p>
-      <div class="field">
-        <label for="s-pin">Mã PIN mới (4 đến 8 chữ số)</label>
-        <input id="s-pin" name="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" class="input" style="max-width:200px">
-      </div>
-      <p class="form-error"></p>
-      <div class="actions"><button type="submit" class="btn primary">Đổi mã PIN</button></div>
-    </form>`;
-  }
-  if (!local) {
-    return `
-      <section class="settings-card" data-card="remote">
-        <h2>Mở app trên điện thoại</h2>
-        <p class="desc">Bạn đang dùng app từ một thiết bị khác. Chỉ thay đổi được mục này trên máy tính đang chạy app.</p>
-      </section>`;
-  }
+function phoneCard() {
+  const url = location.origin + location.pathname;
   return `
-    <form class="settings-card" data-card="remote" novalidate>
+    <section class="settings-card" data-card="phone">
       <h2>Mở app trên điện thoại</h2>
-      <p class="desc">Cho điện thoại mở app bằng mã PIN, trong cùng Wi-Fi hoặc khi đi xa qua Tailscale. Dữ liệu vẫn chỉ lưu trên máy tính này; máy tính cần bật và mở app.</p>
-      <label class="check"><input type="checkbox" name="enabled" ${remote.enabled ? 'checked' : ''}><span>Cho phép mở từ điện thoại</span></label>
-      <div class="field" style="margin-top:14px">
-        <label for="s-pin">${remote.has_pin ? 'Đổi mã PIN (để trống nếu giữ nguyên)' : 'Đặt mã PIN (4 đến 8 chữ số)'}</label>
-        <input id="s-pin" name="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" class="input" style="max-width:200px">
+      <p class="desc">Mở địa chỉ dưới đây trên điện thoại (hoặc quét mã bằng camera), rồi đăng nhập bằng Google. Dùng được cả khi mất mạng: những gì ghi lúc đó sẽ tự gửi lên khi có mạng lại.</p>
+      <div class="qr-preview">${qrSvg(url, { px: 112, label: 'Mã QR địa chỉ app' })}
+        <div><div class="lan-url">${esc(url)}</div>
+          <button type="button" class="btn sm" data-act="copy-url" style="margin-top:8px">${icon('copy')}Sao chép địa chỉ</button></div>
       </div>
-      <div data-net style="margin-top:14px"></div>
-      <p class="form-error"></p>
-      <div class="actions"><button type="submit" class="btn primary">Lưu</button></div>
-    </form>`;
+      <p class="faint" style="font-size:13px;margin-top:10px">Mẹo: iPhone bấm nút Chia sẻ rồi "Thêm vào MH chính"; Android bấm menu rồi "Thêm vào màn hình chính" để mở app nhanh như một ứng dụng.</p>
+    </section>`;
 }
 
-async function showNetwork(form) {
-  const box = form.querySelector('[data-net]');
-  if (!box) return;
-  const remote = S().settings.remote || {};
-  if (!remote.enabled) { box.innerHTML = ''; return; }
-  try {
-    const net = await api.get('/api/network');
-    if (!net.listening_lan) {
-      box.innerHTML = `<div class="banner" style="margin:0">${icon('info')}<div class="banner-body"><p class="banner-text">Đóng cửa sổ chạy app rồi mở lại app để điện thoại bắt đầu truy cập được.</p></div></div>`;
-      return;
-    }
-    const urlBlock = (urls, label) => `
-      <div class="qr-preview">${qrSvg(urls[0], { px: 112, label })}
-        <div>${urls.map((u) => `<div class="lan-url">${esc(u)}</div>`).join('')}</div>
-      </div>`;
-    const ts = net.tailscale || { installed: false, urls: [] };
-    const awake = net.keep_awake || {};
-    box.innerHTML = `
-      <div class="net-part">
-        <h3 class="net-title">Trong cùng Wi-Fi</h3>
-        ${net.urls.length
-          ? `<p class="muted">Trên điện thoại, mở trình duyệt và vào địa chỉ dưới đây (hoặc quét mã bằng camera):</p>${urlBlock(net.urls, 'Mã QR địa chỉ app trong mạng Wi-Fi')}`
-          : '<p class="muted">Máy tính chưa kết nối Wi-Fi hoặc mạng nội bộ.</p>'}
-      </div>
-      <div class="net-part">
-        <h3 class="net-title">Khi đi xa</h3>
-        ${ts.urls.length ? `
-          <p class="muted">Điện thoại cài Tailscale và đăng nhập cùng tài khoản với máy tính này, rồi mở địa chỉ:</p>
-          ${urlBlock(ts.urls, 'Mã QR địa chỉ app qua Tailscale')}` : `
-          <p class="muted">Dùng Tailscale (miễn phí) để mở app khi không ở nhà, không cần mở cổng mạng:</p>
-          <ol class="steps">
-            <li>Cài Tailscale trên máy tính này và trên điện thoại, tải tại <b>tailscale.com/download</b>.</li>
-            <li>Đăng nhập cùng một tài khoản ở cả hai nơi.</li>
-            <li>${ts.installed ? 'Bật Tailscale trên máy tính (biểu tượng trên thanh menu), rồi mở lại mục này để lấy địa chỉ.' : 'Mở lại mục này để lấy địa chỉ.'}</li>
-          </ol>`}
-      </div>
-      ${awake.active ? `<p class="net-awake">${icon('check')}<span>Máy tính sẽ không tự ngủ trong khi app đang chạy. Nếu là laptop, hãy cắm sạc và để mở nắp máy.</span></p>` : ''}
-      <p class="faint" style="font-size:13px;margin-top:10px">Mẹo: trên iPhone bấm nút Chia sẻ rồi "Thêm vào MH chính" để mở app nhanh như một ứng dụng.</p>`;
-  } catch (err) {
-    box.innerHTML = `<p class="due-text">${esc(err.message)}</p>`;
-  }
-}
-
-function bindRemote(el, local) {
-  if (!local) return;
-  const form = el.querySelector('[data-card=remote]');
-  showNetwork(form);
-  handleSubmit(form, form.querySelector('[type=submit]'), async () => {
-    const pin = form.pin.value.trim();
-    if (pin && !/^\d{4,8}$/.test(pin)) throw new Error('Mã PIN phải gồm 4 đến 8 chữ số.');
-    if (!form.enabled && !pin) throw new Error('Vui lòng nhập mã PIN mới.');
-    const res = await api.put('/api/remote', { enabled: form.enabled ? form.enabled.checked : true, pin });
-    form.pin.value = '';
-    await store.load();
-    hooks.chrome();
-    toast(res.restart_required ? 'Đã lưu. Đóng cửa sổ chạy app rồi mở lại để áp dụng.' : 'Đã lưu.');
-    showNetwork(form);
+function bindPhone(el) {
+  el.querySelector('[data-card=phone] [data-act=copy-url]')?.addEventListener('click', async () => {
+    try {
+      await copyText(location.origin + location.pathname);
+      toast('Đã sao chép địa chỉ app.');
+    } catch (err) { showError(err); }
   });
 }
 
 // ---------------------------------------------------------------------------
-function dataCard(meta, local) {
-  const last = meta.last_backup ? meta.last_backup.replace('T', ' lúc ').replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') : 'chưa có';
+function dataCard(meta) {
   return `
     <section class="settings-card" data-card="data">
-      <h2>Dữ liệu và sao lưu</h2>
-      <p class="desc">App tự sao lưu mỗi ngày. Bản sao lưu gần nhất: ${esc(last)}.</p>
-      <div class="data-actions">
-        <a class="btn" href="/api/export.xlsx" download>${icon('download')}Xuất file Excel${multi() ? ' tất cả nhà' : ''}</a>
-        <a class="btn" href="/api/backup.db" download>${icon('download')}Tải bản sao lưu</a>
-        ${local ? `<button type="button" class="btn" data-act="backup-now">${icon('check')}Sao lưu ngay</button>` : ''}
-      </div>
-      ${local ? `
-        <div class="data-actions" style="margin-top:10px">
-          <button type="button" class="btn" data-act="restore">${icon('upload')}Khôi phục từ bản sao lưu</button>
-          <button type="button" class="btn" data-act="import">${icon('upload')}Nhập từ file Excel</button>
-        </div>
-        <input type="file" accept=".db,application/octet-stream" data-file="restore" hidden>
-        <input type="file" accept=".xlsx" data-file="import" hidden>
-        <p class="faint" style="font-size:12.5px;margin-top:14px;overflow-wrap:anywhere">Thư mục dữ liệu: ${esc(meta.data_dir || '')}</p>` : ''}
+      <h2>Dữ liệu</h2>
+      <p class="desc">Dữ liệu lưu trên Firebase (Google), mỗi thiết bị giữ thêm một bản để dùng khi mất mạng.</p>
       <p class="faint" style="font-size:12.5px;margin-top:6px">Phiên bản ${esc(meta.version || '')}</p>
     </section>`;
 }
 
-function bindData(el, local, p) {
-  if (!local) return;
-  const card = el.querySelector('[data-card=data]');
-  const restoreInput = card.querySelector('[data-file=restore]');
-  const importInput = card.querySelector('[data-file=import]');
-  card.addEventListener('click', async (e) => {
-    const b = e.target.closest('button[data-act]');
-    if (!b) return;
-    if (b.dataset.act === 'backup-now') {
-      b.disabled = true;
-      try {
-        const res = await api.post('/api/backup-now');
-        await store.load();
-        toast(`Đã sao lưu: ${res.file}`);
-      } catch (err) { showError(err); } finally { b.disabled = false; }
-    } else if (b.dataset.act === 'restore') restoreInput.click();
-    else if (b.dataset.act === 'import') importInput.click();
-  });
-  restoreInput.addEventListener('change', async () => {
-    const file = restoreInput.files[0];
-    restoreInput.value = '';
-    if (!file) return;
-    const ok = await confirmBox({
-      title: 'Khôi phục dữ liệu?',
-      message: `Toàn bộ dữ liệu hiện tại${multi() ? ' của tất cả các nhà' : ''} sẽ được thay bằng dữ liệu trong file <b>${esc(file.name)}</b>. App sẽ tự sao lưu dữ liệu hiện tại trước khi khôi phục.`,
-      ok: 'Khôi phục', danger: true,
-    });
-    if (!ok) return;
-    try {
-      await api.upload('/api/restore', file);
-      await refresh();
-      toast('Đã khôi phục dữ liệu.');
-      location.hash = '#/';
-    } catch (err) { showError(err); }
-  });
-  importInput.addEventListener('change', async () => {
-    const file = importInput.files[0];
-    importInput.value = '';
-    if (!file) return;
-    // Nhập thành một nhà mới, hoặc thay dữ liệu của nhà đang sửa cài đặt.
-    const hasRooms = S().all.rooms.some((r) => r.property_id === p.id);
-    const how = await choiceBox({
-      title: 'Nhập file Excel vào đâu?',
-      message: `File <b>${esc(file.name)}</b> có thể thành một nhà mới, hoặc ${hasRooms
-        ? `thay toàn bộ phòng, người thuê, hoá đơn và thu chi của <b>${esc(houseName(p))}</b>. Các nhà khác không bị ảnh hưởng`
-        : `nhập vào <b>${esc(houseName(p))}</b> (chưa có phòng nào)`}. App sẽ tự sao lưu dữ liệu hiện tại trước khi nhập.`,
-      choices: hasRooms
-        ? [{ label: `Thay dữ liệu nhà ${p.code}`, kind: 'danger', value: 'replace' }, { label: 'Thêm thành nhà mới', kind: 'primary', value: 'new' }]
-        : [{ label: 'Thêm thành nhà mới', value: 'new' }, { label: `Nhập vào nhà ${p.code}`, kind: 'primary', value: 'replace' }],
-    });
-    if (!how) return;
-    const wait = modal({ title: 'Đang nhập dữ liệu…', size: 'narrow', dismissable: false, body: '<p class="muted">Vui lòng chờ trong giây lát.</p>' });
-    try {
-      const res = await api.upload(how === 'new' ? '/api/import-excel?new=1' : `/api/import-excel?property_id=${p.id}`, file);
-      wait.close();
-      await store.load();
-      if (res?.property_id) { view.pid = res.property_id; setScope(res.property_id); }
-      toast(how === 'new' ? 'Đã nhập dữ liệu từ Excel thành một nhà mới.' : `Đã nhập dữ liệu từ Excel vào ${houseName(p)}.`);
-      location.hash = '#/';
-    } catch (err) {
-      wait.close();
-      showError(err);
-    }
-  });
-}
+function bindData() {}

@@ -46,19 +46,25 @@ export function createFirestoreStore({ db, fs, ident, onError = () => {}, commit
     return { row: data, stampMs };
   }
 
+  // Đưa tài liệu vào bản sao; trả về số tài liệu mới hoặc đã đổi.
   function absorb(col, snaps) {
     const map = cache.get(col);
     let max = lastSeen.get(col) || 0;
+    let changed = 0;
     for (const snap of snaps) {
       if (!snap.exists()) {
-        map.delete(snap.id);
+        if (map.delete(snap.id)) changed += 1;
         continue;
       }
       const { row, stampMs } = toRow(snap);
+      const old = map.get(snap.id);
+      if (!old || JSON.stringify(old) !== JSON.stringify(row)) changed += 1;
       map.set(snap.id, row);
-      if (stampMs > max) max = stampMs;
+      // Giờ của lần ghi chưa gửi lên là giờ máy này, có thể lệch: không dùng làm mốc đồng bộ.
+      if (stampMs > max && !snap.metadata?.hasPendingWrites) max = stampMs;
     }
     lastSeen.set(col, max);
+    return changed;
   }
 
   // Các truy vấn cho một bảng, đúng phạm vi người dùng được đọc.
@@ -73,24 +79,62 @@ export function createFirestoreStore({ db, fs, ident, onError = () => {}, commit
     return [];
   }
 
+  const singleDocs = (col) => (col === 'config' ? ['config/settings', 'config/people', 'config/summary']
+    : [`members/${myEmail}`]);
+  const isSingle = (col) => col === 'config' || (col === 'members' && !isOwner);
+
   async function syncCol(col) {
-    if (col === 'config' || (col === 'members' && !isOwner)) {
+    if (isSingle(col)) {
       // Vài tài liệu lẻ: đọc thẳng.
-      const paths = col === 'config' ? ['config/settings', 'config/people', 'config/summary'] : [`members/${myEmail}`];
-      const snaps = await Promise.all(paths.map((p) => fs.getDoc(fs.doc(db, p))));
-      absorb(col, snaps);
-      return;
+      const snaps = await Promise.all(singleDocs(col).map((p) => fs.getDoc(fs.doc(db, p))));
+      return absorb(col, snaps);
+    }
+    if (col === 'members') {
+      // Chủ nhà: ít tài liệu, có thể bị xoá hẳn, nên đọc lại cả bảng.
+      const res = await fs.getDocs(fs.collection(db, 'members'));
+      const map = cache.get('members');
+      const keep = new Set(res.docs.map((d) => d.id));
+      let changed = 0;
+      for (const key of [...map.keys()]) if (!keep.has(key)) { map.delete(key); changed += 1; }
+      return changed + absorb(col, res.docs);
     }
     const seen = lastSeen.get(col);
     const since = seen ? seen - SKEW_MS : 0;
+    let changed = 0;
     for (const q of queriesFor(col, since)) {
       const res = await fs.getDocs(q);
-      absorb(col, res.docs);
+      changed += absorb(col, res.docs);
     }
+    return changed;
   }
 
+  /** Tải phần thay đổi từ máy chủ; trả về số tài liệu mới hoặc đã đổi. */
   async function sync() {
-    await Promise.all(SYNCED.map(syncCol));
+    const counts = await Promise.all(SYNCED.map(syncCol));
+    return counts.reduce((a, b) => a + b, 0);
+  }
+
+  /** Mở app: lấy ngay dữ liệu đã lưu trong máy (không tốn lượt đọc), rồi tải phần thay đổi. */
+  async function load() {
+    if (fs.getDocsFromCache) {
+      await Promise.all(SYNCED.map(async (col) => {
+        try {
+          if (isSingle(col)) {
+            const snaps = await Promise.all(singleDocs(col).map((p) => fs.getDocFromCache(fs.doc(db, p)).catch(() => null)));
+            absorb(col, snaps.filter(Boolean));
+          } else {
+            const qs = col === 'members' ? [fs.query(fs.collection(db, 'members'))] : queriesFor(col, 0);
+            for (const q of qs) absorb(col, (await fs.getDocsFromCache(q)).docs);
+          }
+        } catch { /* chưa có gì trong máy */ }
+      }));
+    }
+    try {
+      await sync();
+    } catch (e) {
+      // Mất mạng mà trong máy đã có dữ liệu: vẫn mở được. Chưa có gì thì báo lỗi.
+      if (![...cache.values()].some((m) => m.size)) throw e;
+    }
   }
 
   const ref = (col, key) => fs.doc(db, col, String(key));
@@ -141,18 +185,22 @@ export function createFirestoreStore({ db, fs, ident, onError = () => {}, commit
       }
     };
     const sent = batch.commit();
+    const wait = typeof navigator !== 'undefined' && navigator.onLine === false ? 300 : commitWaitMs;
     let waited = false;
+    let tid;
     const timer = new Promise((resolve) => {
-      setTimeout(() => {
+      tid = setTimeout(() => {
         waited = true;
         resolve();
-      }, commitWaitMs);
+      }, wait);
     });
     try {
       await Promise.race([sent, timer]);
     } catch (e) {
       rollback();
       throw writeError(e);
+    } finally {
+      clearTimeout(tid);
     }
     if (waited) {
       // Chưa gửi được (mất mạng): vẫn coi là đã lưu trên máy; nếu sau đó bị từ chối thì báo.
@@ -175,7 +223,7 @@ export function createFirestoreStore({ db, fs, ident, onError = () => {}, commit
   }
 
   return {
-    sync, all, get, commit, activity,
+    load, sync, all, get, commit, activity,
     config: (name) => get('config', name),
     cache,
   };

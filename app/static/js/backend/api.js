@@ -20,7 +20,8 @@ import {
   DEFAULT_TRANSFER_NOTE, PROPERTY_SETTING_KEYS, mergePropertySettings, mergeSettings, asciiFold, codeFromName,
 } from './settings.js';
 
-export const APP_VERSION = '3.0.0';
+export { APP_VERSION } from '../version.js';
+import { APP_VERSION } from '../version.js';
 
 // Giá trị mặc định của từng bảng khi thêm mới (như DEFAULT trong SQLite).
 const DEFAULTS = {
