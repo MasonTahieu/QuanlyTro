@@ -300,3 +300,13 @@ Lập ngày 11/12/2026. Trạng thái: chờ duyệt.
    - So vài con số với app cũ: tổng còn phải thu ở Tổng quan, công nợ từng người thuê, thu chi từng tháng ở Báo cáo.
    - Từ hôm đó chỉ nhập vào app mới. Giữ app cũ thêm 1–2 tháng để đối chiếu.
 4. **Thêm người nhà:** Cài đặt > Người quản lý > Thêm, nhập email Google của họ, rồi gửi hướng dẫn app hiện ra.
+
+## Giai đoạn 6: hướng dẫn (đã xong phần viết)
+
+- `HUONG-DAN.md` viết lại cho bản Firebase:
+  - đăng nhập Google, dùng khi mất mạng, cập nhật app;
+  - người quản lý bằng email, mở trên điện thoại bằng mã QR;
+  - sao lưu, khôi phục JSON và nhắc sao lưu;
+  - chuyển dữ liệu từ app cũ, bảng xử lý sự cố mới.
+- Bỏ các phần chỉ có ở app cũ: mở bằng file `.command`, mã PIN, Tailscale, chạy trên máy chủ, sao lưu tự động ra `data/backups`.
+- **Còn lại sau khi chuyển hẳn:** giữ bản Python trên nhánh `main` thêm 1–2 tháng. Khi không cần nữa thì gộp nhánh `firebase` vào `main` và gỡ `app/*.py` (bộ kiểm thử so sánh chéo đang dùng các file này, nên gỡ cùng lúc với chúng).
