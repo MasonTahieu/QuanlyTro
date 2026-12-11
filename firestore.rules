@@ -1,0 +1,246 @@
+rules_version = '2';
+
+// Luật bảo mật của app Quản lý nhà trọ.
+//
+// Quyền giữ đúng như máy chủ Python cũ (app/server.py):
+// - Chỉ người có tên trong members/{email} (còn hoạt động, email đã xác minh) mới đọc ghi được.
+// - Chủ nhà (role 'owner') làm được mọi việc.
+// - Người quản lý (role 'manager') chỉ đọc ghi dữ liệu các nhà được giao (property_ids), chỉ sửa
+//   khoản thu và khoản thu chi do chính mình ghi, không xoá được gì (trừ chỉ số điện nước đang ghi
+//   và lần nộp tiền chưa được xác nhận của mình).
+// - Không xoá hẳn tài liệu: xoá là đánh dấu deleted = true để các máy khác cùng biết.
+// - updated_at phải là giờ máy chủ, để các máy đồng bộ phần thay đổi cho đúng.
+// - created_by / updated_by / user_id: mã số người quản lý, chủ nhà là null (như app cũ).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ----- Người đang đăng nhập -----
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function memberPath() {
+      return /databases/$(database)/documents/members/$(request.auth.token.email.lower());
+    }
+
+    function me() {
+      return get(memberPath()).data;
+    }
+
+    function isMember() {
+      return signedIn() && exists(memberPath()) && me().active == true;
+    }
+
+    function isOwner() {
+      return isMember() && me().role == 'owner';
+    }
+
+    function isManager() {
+      return isMember() && me().role == 'manager';
+    }
+
+    // Mã ghi vào created_by: chủ nhà là null.
+    function myId() {
+      return isOwner() ? null : me().id;
+    }
+
+    function managesProp(pid) {
+      return isManager() && pid is int && pid in me().property_ids;
+    }
+
+    function canProp(pid) {
+      return isOwner() || managesProp(pid);
+    }
+
+    // ----- Dữ liệu đang ghi -----
+
+    function newData() {
+      return request.resource.data;
+    }
+
+    function oldData() {
+      return resource.data;
+    }
+
+    function changed() {
+      return newData().diff(oldData()).affectedKeys();
+    }
+
+    function stampOk() {
+      return newData().updated_at == request.time;
+    }
+
+    function idOk(docId) {
+      return newData().id is int && string(newData().id) == docId;
+    }
+
+    function notDeleted() {
+      return newData().get('deleted', false) == false;
+    }
+
+    function keepsDeletedFlag() {
+      return newData().get('deleted', false) == oldData().get('deleted', false);
+    }
+
+    // Đọc tài liệu có property_id. Tài liệu chưa có thì cho xem (không lộ gì), để kiểm tra tồn tại.
+    function readableByProp() {
+      return isOwner()
+        || (isManager() && (resource == null || managesProp(resource.data.property_id)));
+    }
+
+    // ----- Nhà, phòng: chỉ chủ nhà ghi -----
+
+    match /properties/{docId} {
+      allow read: if isOwner()
+        || (isManager() && (resource == null || managesProp(resource.data.id)));
+      allow create, update: if isOwner() && idOk(docId) && stampOk();
+      allow delete: if false;
+    }
+
+    match /rooms/{docId} {
+      allow read: if readableByProp();
+      allow create, update: if isOwner() && idOk(docId) && newData().property_id is int && stampOk();
+      allow delete: if false;
+    }
+
+    // ----- Người thuê: người quản lý thêm, sửa được; chỉ chủ nhà xoá -----
+
+    match /tenants/{docId} {
+      allow read: if readableByProp();
+      allow create: if idOk(docId) && stampOk() && newData().property_id is int
+        && canProp(newData().property_id)
+        && (isOwner() || notDeleted());
+      allow update: if stampOk() && newData().id == oldData().id
+        && newData().property_id is int
+        && canProp(oldData().property_id) && canProp(newData().property_id)
+        && (isOwner() || keepsDeletedFlag());
+      allow delete: if false;
+    }
+
+    // ----- Hoá đơn: người quản lý lập, sửa được; chỉ chủ nhà xoá -----
+
+    match /invoices/{docId} {
+      allow read: if readableByProp();
+      allow create: if idOk(docId) && stampOk() && newData().property_id is int
+        && canProp(newData().property_id)
+        && newData().created_by == myId()
+        && (isOwner() || notDeleted());
+      allow update: if stampOk() && newData().id == oldData().id
+        && newData().property_id is int
+        && newData().created_by == oldData().created_by
+        && canProp(oldData().property_id) && canProp(newData().property_id)
+        && (isOwner() || keepsDeletedFlag());
+      allow delete: if false;
+    }
+
+    // ----- Khoản thu tiền phòng -----
+    // Người quản lý sửa được khoản do mình ghi. Khi sửa hoá đơn, app được gắn lại phòng / người thuê
+    // của các khoản thu theo hoá đơn đó (chỉ đổi room_id, tenant_id, property_id).
+
+    match /payments/{docId} {
+      allow read: if readableByProp();
+      allow create: if idOk(docId) && stampOk() && newData().property_id is int
+        && canProp(newData().property_id)
+        && newData().created_by == myId()
+        && (isOwner() || notDeleted());
+      allow update: if stampOk() && newData().id == oldData().id
+        && newData().property_id is int
+        && newData().created_by == oldData().created_by
+        && (isOwner()
+          || (managesProp(oldData().property_id) && managesProp(newData().property_id)
+            && keepsDeletedFlag()
+            && (oldData().created_by == me().id
+              || changed().hasOnly(['room_id', 'tenant_id', 'property_id', 'updated_at']))));
+      allow delete: if false;
+    }
+
+    // ----- Thu chi. property_id null = khoản chung của các nhà, chỉ chủ nhà thấy và ghi -----
+
+    match /transactions/{docId} {
+      allow read: if readableByProp();
+      allow create: if idOk(docId) && stampOk()
+        && canProp(newData().property_id)
+        && newData().created_by == myId()
+        && (isOwner() || notDeleted());
+      allow update: if stampOk() && newData().id == oldData().id
+        && newData().created_by == oldData().created_by
+        && (isOwner()
+          || (managesProp(oldData().property_id) && managesProp(newData().property_id)
+            && keepsDeletedFlag()
+            && oldData().created_by == me().id));
+      allow delete: if false;
+    }
+
+    // ----- Chỉ số điện nước đang ghi, mã tài liệu = {room_id}_{period} -----
+    // Người quản lý được bỏ (deleted = true) như app cũ.
+
+    match /readings/{docId} {
+      allow read: if readableByProp();
+      allow create: if stampOk() && newData().property_id is int
+        && canProp(newData().property_id)
+        && newData().room_id is int && newData().period is string
+        && docId == string(newData().room_id) + '_' + newData().period
+        && newData().updated_by == myId();
+      allow update: if stampOk() && newData().property_id is int
+        && canProp(oldData().property_id) && canProp(newData().property_id)
+        && newData().room_id == oldData().room_id && newData().period == oldData().period
+        && newData().updated_by == myId();
+      allow delete: if false;
+    }
+
+    // ----- Nộp tiền mặt cho chủ nhà -----
+    // Người quản lý báo đã nộp (chờ xác nhận) và huỷ được lần chưa xác nhận của mình.
+    // Chủ nhà ghi thay thì coi như đã nhận; chỉ chủ nhà xác nhận.
+
+    match /handovers/{docId} {
+      allow read: if isOwner()
+        || (isManager() && (resource == null || resource.data.user_id == me().id));
+      allow create: if idOk(docId) && stampOk()
+        && newData().amount is int && newData().amount > 0
+        && ((isOwner() && newData().status == 'confirmed')
+          || (isManager() && newData().user_id == me().id && newData().status == 'pending'
+            && notDeleted()));
+      allow update: if stampOk() && newData().id == oldData().id
+        && (isOwner()
+          || (isManager() && oldData().user_id == me().id && oldData().status == 'pending'
+            && oldData().get('deleted', false) == false
+            && changed().hasOnly(['deleted', 'updated_at']) && newData().deleted == true));
+      allow delete: if false;
+    }
+
+    // ----- Nhật ký: ai cũng ghi thêm được (đúng tên mình, đúng giờ máy chủ); chỉ chủ nhà xem -----
+
+    match /activity/{docId} {
+      allow read: if isOwner();
+      allow create: if isMember() && idOk(docId)
+        && newData().at == request.time
+        && newData().user_id == myId();
+      allow update, delete: if false;
+    }
+
+    // ----- Người dùng: mã tài liệu là email viết thường -----
+    // Mỗi người chỉ xem tài liệu của mình và tự cập nhật được lần đăng nhập cuối.
+    // Tên mọi người (để hiện "người thu") nằm ở config/people.
+
+    match /members/{email} {
+      allow read: if isOwner()
+        || (isMember() && email == request.auth.token.email.lower());
+      allow create, update: if isOwner() && email == email.lower()
+        && newData().id is int
+        && newData().role in ['owner', 'manager']
+        && newData().property_ids is list
+        && newData().active is bool;
+      allow update: if isMember() && email == request.auth.token.email.lower()
+        && changed().hasOnly(['last_login']) && newData().last_login == request.time;
+      allow delete: if isOwner();
+    }
+
+    // ----- Cài đặt chung (settings) và danh sách tên người dùng (people) -----
+
+    match /config/{docId} {
+      allow read: if isMember();
+      allow write: if isOwner();
+    }
+  }
+}

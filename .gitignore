@@ -14,3 +14,11 @@ __pycache__/
 .Rhistory
 .claude/
 .impeccable/
+
+# Firebase: thư viện tải về, file tạm của công cụ, dữ liệu xuất ra và khoá truy cập
+node_modules/
+.firebase/
+*-debug.log
+firebase-export-*/
+migration/
+service-account*.json

@@ -1,0 +1,12 @@
+{
+  "name": "quan-ly-nha-tro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-nhatro \"node --test --test-concurrency=1 test/*.test.js\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.5.0"
+  }
+}
