@@ -24,8 +24,9 @@
   --radius: 10px;
   --radius-sm: 7px;
   --font: "Avenir Next", Avenir, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --condensed: "Avenir Next Condensed", "Arial Narrow", "Roboto Condensed", var(--font);
+  /* Không dùng Iowan Old Style và Avenir Next Condensed: hai font này thiếu chữ ư, ơ (hiện sai tiếng Việt). */
+  --serif: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --condensed: "Arial Narrow", "Roboto Condensed", var(--font);
   --pop: 0 24px 60px -16px rgba(29, 37, 69, 0.32), 0 2px 8px rgba(29, 37, 69, 0.08);
 }
 

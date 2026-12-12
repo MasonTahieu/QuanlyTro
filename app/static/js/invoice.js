@@ -185,7 +185,8 @@ export function invoiceText(inv) {
 // Ảnh hoá đơn (vẽ bằng canvas)
 // ---------------------------------------------------------------------------
 const SANS = '"Avenir Next", Avenir, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
-const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
+// Không dùng Iowan Old Style / Avenir Next Condensed: thiếu chữ ư, ơ.
+const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
 const INK = '#1d2545', INK2 = '#565e74', RULE = '#c5cdc2', STAMP = '#6b3fa6';
 
 function wrap(ctx, text, maxWidth) {
@@ -329,7 +330,7 @@ export async function invoiceCanvas(inv) {
     ctx.strokeStyle = STAMP; ctx.fillStyle = STAMP;
     ctx.lineWidth = 3.5; ctx.strokeRect(-92, -38, 184, 76);
     ctx.lineWidth = 1.5; ctx.strokeRect(-85, -31, 170, 62);
-    text('ĐÃ THU', 0, 4, `700 30px "Avenir Next Condensed", "Arial Narrow", ${SANS}`, STAMP, 'center');
+    text('ĐÃ THU', 0, 4, `700 30px "Arial Narrow", "Roboto Condensed", ${SANS}`, STAMP, 'center');
     const pd = lastPaymentDate(inv);
     if (pd) text(fmtDate(pd), 0, 24, `600 13px ${SANS}`, STAMP, 'center');
     ctx.restore();
