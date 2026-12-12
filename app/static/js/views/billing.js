@@ -8,7 +8,7 @@ import {
   byRoomCode, emptyState, groupByHouse, houseHead, latestPeriod, pageHead, readingsProgress, roomCell,
   roomsMissingInvoice, statusChip, usage,
 } from '../common.js';
-import { computeTotal, openInvoiceForm, openPayment, printInvoices } from '../invoice.js';
+import { computeTotal, openInvoiceForm, openPayment } from '../invoice.js';
 import {
   S, currentProp, defaultFees, hasPeople, invoiceOccupants, mainTenant, personName, previousReadings, propSettings,
   refresh, room, roomInvoices, roomLabel, roomSettings, savedReading, showHouse,
@@ -84,7 +84,6 @@ function bind(el) {
     if (!b) return;
     if (b.dataset.act === 'create') createInvoices(el, b);
     else if (b.dataset.act === 'single') openInvoiceForm({ period: view.period });
-    else if (b.dataset.act === 'print') printInvoices(filterInvoices(currentInvoices()));
     else if (b.dataset.edit) editOld(b);
     else if (b.dataset.pay) openPayment(Number(b.dataset.pay));
     else if (b.dataset.value && b.closest('[data-seg=filter]')) {
@@ -682,8 +681,6 @@ function invoiceSection(period, invs) {
           { value: 'unpaid', label: 'Chưa thu', n: unpaidN },
           { value: 'paid', label: 'Đã thu', n: invs.length - unpaidN },
         ], view.filter)}
-        <span class="spacer"></span>
-        ${list.length ? `<button type="button" class="btn" data-act="print">${icon('print')}In ${list.length} hoá đơn</button>` : ''}
       </div>
       <div class="sheet scroll-x">
         ${list.length ? `

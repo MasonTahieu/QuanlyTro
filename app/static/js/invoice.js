@@ -79,7 +79,7 @@ function houseOf(inv) {
 }
 
 /** Phiếu hoá đơn dạng HTML. */
-export function receiptHTML(inv, { forPrint = false } = {}) {
+export function receiptHTML(inv) {
   const { prop, inv: cfg } = houseOf(inv);
   const r = room(inv.room_id);
   const t = tenant(inv.tenant_id);
@@ -108,8 +108,8 @@ export function receiptHTML(inv, { forPrint = false } = {}) {
           <dt>Nội dung</dt><dd>${esc(asciiNote(qrNote))}</dd>
         </dl>
       </div>`;
-  } else if (!paid && !forPrint) {
-    bankBlock = `<p class="receipt-note no-print">Thêm số tài khoản ngân hàng trong <a href="#/cai-dat">Cài đặt</a> để hoá đơn có mã QR chuyển khoản.</p>`;
+  } else if (!paid) {
+    bankBlock = `<p class="receipt-note">Thêm số tài khoản ngân hàng trong <a href="#/cai-dat">Cài đặt</a> để hoá đơn có mã QR chuyển khoản.</p>`;
   }
   const summary = paid
     ? `<div class="grand"><span>TỔNG CỘNG</span><span>${vnd(inv.total)}</span></div>`
@@ -397,17 +397,6 @@ async function copyImage(inv, pending) {
   // Safari cần gọi clipboard.write ngay khi bấm, nên đưa vào lời hứa của ảnh thay vì chờ ảnh xong.
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': pending.then((f) => f) })]);
   toast('Đã sao chép ảnh hoá đơn — dán (⌘V) vào Zalo để gửi.');
-}
-
-// ---------------------------------------------------------------------------
-// In hoá đơn
-// ---------------------------------------------------------------------------
-export function printInvoices(list) {
-  const root = document.getElementById('print-root');
-  root.innerHTML = list.map((inv) => receiptHTML(inv, { forPrint: true })).join('');
-  const clear = () => { root.innerHTML = ''; window.removeEventListener('afterprint', clear); };
-  window.addEventListener('afterprint', clear);
-  setTimeout(() => window.print(), 60);
 }
 
 // ---------------------------------------------------------------------------

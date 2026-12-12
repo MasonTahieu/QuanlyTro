@@ -55,10 +55,9 @@ Có thể ghi thẳng trên điện thoại ngay lúc xem đồng hồ ở nhà 
 
 Bấm vào một hoá đơn để xem phiếu. Phiếu có sẵn mã QR chuyển khoản đúng số tiền và nội dung (ví dụ `VP P05 T11`), khách quét bằng app ngân hàng là xong.
 
-- **Lưu ảnh**: lưu phiếu thành ảnh PNG để gửi qua Zalo hoặc Messenger.
-- **Sao chép ảnh**: chép ảnh phiếu rồi dán thẳng vào khung chat (chỉ có khi mở app trên máy tính).
+- **Chia sẻ**: mở bảng chia sẻ của điện thoại (Zalo, Messenger, Tin nhắn, Lưu hình ảnh…) để gửi ảnh phiếu kèm một dòng tóm tắt số tiền. Máy không có bảng chia sẻ thì nút này là **Lưu ảnh** (lưu phiếu thành ảnh PNG).
+- **Sao chép ảnh**: chép ảnh phiếu rồi dán thẳng vào khung chat (tiện khi dùng Zalo trên máy tính).
 - **Sao chép chữ**: chép nội dung hoá đơn dạng chữ.
-- **In**: in một hoá đơn. Ở danh sách hoá đơn còn có nút **In N hoá đơn** để in cả tháng.
 
 ### Bước 3: Ghi nhận tiền khách trả
 

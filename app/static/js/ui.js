@@ -12,7 +12,6 @@ const ICONS = {
   plus: 'M12 5v14M5 12h14',
   edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   trash: 'M4 7h16M10 11v6M14 11v6M9 7V4h6v3M6 7l1 13h10l1-13',
-  print: 'M7 9V3h10v6M7 17H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-3M7 14h10v7H7z',
   image: 'M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9.5v.01',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   share: 'M12 15V3M8 7l4-4 4 4M7 10H5v11h14V10h-2',
