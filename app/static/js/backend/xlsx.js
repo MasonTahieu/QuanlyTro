@@ -1,6 +1,8 @@
 // Xuất dữ liệu ra file Excel (.xlsx), tự viết, không cần thư viện ngoài.
 // Viết lại từ app/xlsx_export.py: cùng các sheet, cột, định dạng (xem test/xlsx-diff.test.js).
 
+import { fullAddress } from './settings.js';
+
 const EXCEL_EPOCH = Date.UTC(1899, 11, 30);
 const ILLEGAL_XML = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g;
 const STATUS_LABEL = { paid: 'Đã thu đủ', partial: 'Thu một phần', unpaid: 'Chưa thu' };
@@ -257,6 +259,8 @@ export function writeXlsx(sheets) {
 // Nội dung các sheet
 // ---------------------------------------------------------------------------
 const usage = (o, n) => (o === null || o === undefined || n === null || n === undefined ? null : n - o);
+const RESIDENCE_LABELS = { '': 'Chưa đăng ký', submitted: 'Đã nộp hồ sơ', registered: 'Đã đăng ký' };
+
 const periodLabel = (p) => {
   const [y, m] = p.split('-');
   return `${m}/${y}`;
@@ -369,15 +373,18 @@ export function buildSheets(state, now) {
 
   // ----- Người thuê -----
   const tenantSheet = new Sheet('Người thuê', HC([
-    ['Phòng', 8, 'text'], ['Họ và tên', 24, 'text'], ['Số điện thoại', 14, 'text'], ['CCCD/CMND', 15, 'text'],
-    ['Ngày sinh', 12, 'date'], ['Quê quán / Thường trú', 26, 'text'], ['Biển số xe', 14, 'text'],
+    ['Phòng', 8, 'text'], ['Họ và tên', 24, 'text'], ['Số điện thoại', 14, 'text'], ['Email', 22, 'text'],
+    ['CCCD/CMND', 15, 'text'], ['Ngày sinh', 12, 'date'], ['Giới tính', 9, 'text'], ['Quê quán / Thường trú', 26, 'text'],
+    ['Biển số xe', 14, 'text'],
     ['Số người ở', 10, 'num'], ['Ngày bắt đầu HĐ', 14, 'date'], ['Ngày kết thúc HĐ', 14, 'date'],
     ['Tiền cọc', 13, 'money'], ['Trạng thái', 13, 'text'], ['Ngày trả phòng', 14, 'date'],
-    ['Tổng hoá đơn', 15, 'money'], ['Đã thanh toán', 15, 'money'], ['Công nợ', 13, 'money'], ['Ghi chú', 36, 'text']]), { filter: true });
+    ['Tạm trú', 15, 'text'], ['Hạn tạm trú', 12, 'date'], ['Tổng hoá đơn', 15, 'money'], ['Đã thanh toán', 15, 'money'], ['Công nợ', 13, 'money'], ['Ghi chú', 36, 'text']]), { filter: true });
   for (const t of sortBy(state.tenants, (x) => [x.status !== 'active' ? 1 : 0, roomSort(x.room_id)])) {
-    tenantSheet.add(H([roomCode(t.room_id), t.name, t.phone, t.id_number, t.birth_date, t.hometown, t.vehicle,
-      t.occupants, t.start_date, t.end_date, t.deposit, t.status === 'active' ? 'Đang ở' : 'Đã trả phòng',
-      t.move_out_date, t.billed, t.paid, t.balance, t.note], houseOfRoom(t.room_id)));
+    tenantSheet.add(H([roomCode(t.room_id), t.name, t.phone, t.email || '', t.id_number, t.birth_date, t.gender || '',
+      t.hometown, t.vehicle, t.occupants, t.start_date, t.end_date, t.deposit,
+      t.status === 'active' ? 'Đang ở' : 'Đã trả phòng', t.move_out_date,
+      RESIDENCE_LABELS[t.residence_status || ''] || '', t.residence_until || null,
+      t.billed, t.paid, t.balance, t.note], houseOfRoom(t.room_id)));
   }
   sheets.push(tenantSheet);
 
@@ -441,7 +448,7 @@ export function buildSheets(state, now) {
     if (i) cfg.add(['', '']);
     cfg.add(['Tên nhà trọ', p.name], multi);
     if (multi) cfg.add(['Mã nhà', p.code]);
-    cfg.add(['Địa chỉ', p.address]);
+    cfg.add(['Địa chỉ', fullAddress(p)]);
     cfg.add(['Số điện thoại', p.phone]);
     cfg.add(['Đơn giá điện (đ/kWh)', thousands(prices.electricity ?? 0)]);
     cfg.add(['Đơn giá nước (đ/m³)', thousands(prices.water ?? 0)]);

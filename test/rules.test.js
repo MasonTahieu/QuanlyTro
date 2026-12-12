@@ -55,6 +55,7 @@ beforeEach(async () => {
       put(`members/${CU}`, { id: 13, name: 'Cũ', role: 'manager', property_ids: [1], active: false }),
       put('config/settings', { categories: ['Khác'] }),
       put('config/people', { 11: 'Anh', 12: 'Bình' }),
+      put('config/private', { owner_id_numbers: { 1: '001090000001' } }),
       put('properties/1', { id: 1, name: 'Nhà 1', updated_at: T0 }),
       put('properties/2', { id: 2, name: 'Nhà 2', updated_at: T0 }),
       put('rooms/101', { id: 101, property_id: 1, code: 'P01', updated_at: T0 }),
@@ -133,6 +134,8 @@ describe('chủ nhà', () => {
     await assertSucceeds(setDoc(doc(db.owner, 'transactions/9100'),
       { id: 9100, property_id: null, type: 'chi', amount: 10000, created_by: null, ...stamp() }));
     await assertSucceeds(setDoc(doc(db.owner, 'config/settings'), { categories: ['Khác', 'Sửa chữa'] }));
+    await assertSucceeds(read('owner', 'config/private'));
+    await assertSucceeds(setDoc(doc(db.owner, 'config/private'), { owner_id_numbers: { 1: '001090000002' } }));
     await assertSucceeds(setDoc(doc(db.owner, 'members/moi@nha.test'),
       { id: 14, name: 'Mới', role: 'manager', property_ids: [2], active: true }));
   });
@@ -169,6 +172,11 @@ describe('người quản lý nhà 1', () => {
       `members/${ANH}`, 'handovers/3001']) {
       await assertSucceeds(read('anh', path));
     }
+  });
+
+  test('không xem, không ghi được số định danh của chủ nhà (config/private)', async () => {
+    await assertFails(read('anh', 'config/private'));
+    await assertFails(setDoc(doc(db.anh, 'config/private'), { owner_id_numbers: {} }));
   });
 
   test('xem được tài liệu chưa có của nhà mình (để kiểm tra tồn tại)', async () => {

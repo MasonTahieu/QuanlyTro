@@ -1,6 +1,6 @@
 // Danh sách phòng và trang chi tiết từng phòng.
 import {
-  balanceHTML, byHouse, contractChip, emptyState, houseTag, pageHead, roomTitle, statusChip, usage,
+  balanceHTML, byHouse, contractChip, emptyState, houseTag, pageHead, residenceText, roomTitle, statusChip, usage,
 } from '../common.js';
 import { deleteRoom, openMoveOut, openRoomForm, openTenantForm, openTxForm } from '../forms.js';
 import { openInvoiceForm } from '../invoice.js';
@@ -240,12 +240,14 @@ function personCard(t) {
       <div class="info-grid">
         <div><span>Số người ở</span><b>${t.occupants || 1}</b></div>
         ${t.birth_date ? `<div><span>Ngày sinh</span><b>${fmtDate(t.birth_date)}</b></div>` : ''}
+        ${t.gender ? `<div><span>Giới tính</span><b>${esc(t.gender)}</b></div>` : ''}
         ${t.hometown ? `<div class="wide"><span>Quê quán / thường trú</span><b>${esc(t.hometown)}</b></div>` : ''}
         ${t.vehicle ? `<div><span>Xe</span><b>${esc(t.vehicle)}</b></div>` : ''}
         <div><span>Ngày vào ở</span><b>${t.start_date ? fmtDate(t.start_date) : '—'}</b></div>
         <div><span>Hợp đồng đến</span><b>${t.end_date ? fmtDate(t.end_date) : '—'}</b></div>
         <div><span>Tiền cọc</span><b>${vnd(t.deposit)}</b></div>
         <div><span>Công nợ</span><b>${balanceHTML(t.balance)}</b></div>
+        <div class="wide"><span>Tạm trú</span><b>${esc(residenceText(t))}</b></div>
       </div>
     </div>`;
 }

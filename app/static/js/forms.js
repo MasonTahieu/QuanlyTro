@@ -150,6 +150,12 @@ export function openTenantForm({ tenant: t = null, roomId = null } = {}) {
               <input id="t-id" name="id_number" class="input" inputmode="numeric" maxlength="30" value="${esc(t?.id_number || '')}" autocomplete="off"></div>
             <div class="field"><label for="t-birth">Ngày sinh</label>
               <input id="t-birth" name="birth_date" class="input" type="date" value="${esc(t?.birth_date || '')}"></div>
+            <div class="field"><label for="t-gender">Giới tính</label>
+              <select id="t-gender" name="gender" class="input">
+                ${['', 'Nam', 'Nữ'].map((g) => `<option value="${g}" ${(t?.gender || '') === g ? 'selected' : ''}>${g || 'Chưa chọn'}</option>`).join('')}
+              </select></div>
+            <div class="field"><label for="t-email">Email</label>
+              <input id="t-email" name="email" class="input" type="email" maxlength="100" value="${esc(t?.email || '')}" autocomplete="off"></div>
             <div class="field"><label for="t-occ">Số người ở</label>
               <input id="t-occ" name="occupants" class="input num" type="number" min="1" max="20" value="${t?.occupants || 1}"></div>
             <div class="field"><label for="t-home">Quê quán / địa chỉ thường trú</label>
@@ -175,6 +181,23 @@ export function openTenantForm({ tenant: t = null, roomId = null } = {}) {
               <textarea id="t-note" name="note" class="input" rows="2">${esc(t?.note || '')}</textarea></div>
           </div>
         </fieldset>
+        <fieldset class="fieldset">
+          <div class="fieldset-title">${icon('home')}Tạm trú</div>
+          <div class="form-grid">
+            <div class="field"><label for="t-res">Đăng ký tạm trú</label>
+              <select id="t-res" name="residence_status" class="input">
+                ${[['', 'Chưa đăng ký'], ['submitted', 'Đã nộp hồ sơ'], ['registered', 'Đã được đăng ký']]
+    .map(([v, l]) => `<option value="${v}" ${(t?.residence_status || '') === v ? 'selected' : ''}>${l}</option>`).join('')}
+              </select>
+              <span class="hint">Ở từ 30 ngày trở lên phải đăng ký tạm trú.</span></div>
+            <div class="field" data-res="date"><label for="t-resdate" data-res-label></label>
+              <input id="t-resdate" name="residence_date" class="input" type="date" value="${esc(t?.residence_date || '')}"></div>
+            <div class="field" data-res="until"><label for="t-resuntil">Hạn tạm trú</label>
+              <input id="t-resuntil" name="residence_until" class="input" type="date" value="${esc(t?.residence_until || '')}">
+              <div class="quick" data-quick="until"><button type="button" data-until="contract">Theo hợp đồng</button><button type="button" data-until="24">2 năm</button></div>
+              <span class="hint">Tối đa 2 năm. Gia hạn trong 15 ngày trước khi hết hạn.</span></div>
+          </div>
+        </fieldset>
         <p class="form-error"></p>
       </form>`,
     foot: `<button type="button" class="btn" data-close>Huỷ</button>
@@ -182,10 +205,28 @@ export function openTenantForm({ tenant: t = null, roomId = null } = {}) {
   });
   const form = m.el.querySelector('form');
   bindMoneyInputs(form);
+  // Phần tạm trú: chỉ hiện ô ngày khi đã nộp / đã đăng ký; hạn tạm trú khi đã đăng ký.
+  const showResidence = () => {
+    const status = form.residence_status.value;
+    form.querySelector('[data-res=date]').hidden = !status;
+    form.querySelector('[data-res=until]').hidden = status !== 'registered';
+    form.querySelector('[data-res-label]').textContent = status === 'registered' ? 'Ngày được đăng ký' : 'Ngày nộp hồ sơ';
+  };
+  form.residence_status.addEventListener('change', () => {
+    if (form.residence_status.value && !form.residence_date.value) form.residence_date.value = todayISO();
+    showResidence();
+  });
+  showResidence();
   form.addEventListener('click', (e) => {
     const b = e.target.closest('.quick button');
     if (!b) return;
-    if (b.dataset.months) {
+    if (b.dataset.until) {
+      const from = form.residence_date.value || form.start_date.value || todayISO();
+      const max = addMonths(from, 24);
+      const wanted = b.dataset.until === 'contract' ? form.end_date.value : max;
+      if (!wanted) { toast('Chưa có ngày kết thúc hợp đồng.', 'error'); return; }
+      form.residence_until.value = wanted > max ? max : wanted;
+    } else if (b.dataset.months) {
       const start = form.start_date.value || todayISO();
       form.end_date.value = addMonths(start, Number(b.dataset.months));
     } else if (b.dataset.rent) {
@@ -197,6 +238,10 @@ export function openTenantForm({ tenant: t = null, roomId = null } = {}) {
     const v = readForm(form);
     if (!v.name) throw new Error('Vui lòng nhập họ tên người thuê.');
     if (v.start_date && v.end_date && v.end_date < v.start_date) throw new Error('Ngày kết thúc hợp đồng phải sau ngày bắt đầu.');
+    if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) throw new Error('Email không hợp lệ, VD: ten@gmail.com.');
+    if (v.residence_status === 'registered' && v.residence_date && v.residence_until && v.residence_until < v.residence_date) {
+      throw new Error('Hạn tạm trú phải sau ngày được đăng ký.');
+    }
     const body = { ...v, room_id: Number(v.room_id), occupants: v.occupants || 1, deposit: v.deposit || 0 };
     if (!t) {
       const others = roomTenants(body.room_id);

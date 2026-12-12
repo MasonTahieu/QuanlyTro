@@ -3,6 +3,7 @@
 import { api } from '../api.js';
 import * as cloud from '../cloud.js';
 import { downloadBackup, downloadExcel, fmtBackup } from '../download.js';
+import { fullAddress } from '../backend/settings.js';
 import { houseTag, pageHead } from '../common.js';
 import { asciiNote, qrSvg, vietQrPayload } from '../qr.js';
 import {
@@ -185,7 +186,7 @@ function housesCard() {
     const used = rooms.length || d.all.transactions.some((x) => x.property_id === h.id);
     return `
       <tr>
-        <td class="strong"><span class="room-code">${houseTag(h)}${esc(h.name)}</span>${h.address ? `<span class="sub">${esc(h.address)}</span>` : ''}</td>
+        <td class="strong"><span class="room-code">${houseTag(h)}${esc(h.name)}</span>${fullAddress(h) ? `<span class="sub">${esc(fullAddress(h))}</span>` : ''}</td>
         <td data-label="Phòng">${rooms.length ? `${rooms.length} phòng, ${occupied} đang thuê` : '<span class="faint">Chưa có phòng</span>'}</td>
         <td data-label="Trạng thái">${h.active ? '<span class="chip pen">Đang dùng</span>' : '<span class="chip muted">Đã ngừng dùng</span>'}</td>
         <td class="act">
@@ -332,8 +333,12 @@ function openHouseForm() {
             <span class="hint">1 đến 6 chữ cái hoặc số. Ghi kèm mã phòng khi xem nhiều nhà và trong nội dung chuyển khoản.</span></div>
           <div class="field"><label for="h-phone">Số điện thoại</label>
             <input id="h-phone" name="phone" type="tel" class="input" maxlength="30"></div>
-          <div class="field full"><label for="h-addr">Địa chỉ</label>
+          <div class="field full"><label for="h-addr">Số nhà, đường</label>
             <input id="h-addr" name="address" class="input" maxlength="200"></div>
+          <div class="field"><label for="h-ward">Phường / xã</label>
+            <input id="h-ward" name="ward" class="input" maxlength="100"></div>
+          <div class="field"><label for="h-prov">Tỉnh / thành phố</label>
+            <input id="h-prov" name="province" class="input" maxlength="100"></div>
           <div class="field full"><label for="h-copy">Đơn giá, phí dịch vụ, tài khoản nhận tiền và mẫu hoá đơn</label>
             <select id="h-copy" name="copy_from" class="input">
               ${d.properties.map((h) => `<option value="${h.id}" ${h.id === source?.id ? 'selected' : ''}>Chép từ ${esc(houseName(h))}</option>`).join('')}
@@ -358,7 +363,8 @@ function openHouseForm() {
     const code = noAccent(form.code.value).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     if (code && code.length > 6) throw new Error('Mã nhà tối đa 6 ký tự.');
     const res = await api.post('/api/properties', {
-      name, code, address: form.address.value.trim(), phone: form.phone.value.trim(),
+      name, code, address: form.address.value.trim(), ward: form.ward.value.trim(), province: form.province.value.trim(),
+      phone: form.phone.value.trim(),
       copy_from: Number(form.copy_from.value),
     });
     m.close();
@@ -521,9 +527,14 @@ function propertyCard(p) {
         <div class="field"><label for="s-pname" class="req">Tên nhà trọ</label><input id="s-pname" name="name" class="input" maxlength="100" value="${esc(p.name)}"></div>
         <div class="field"><label for="s-pcode" class="req">Mã nhà</label><input id="s-pcode" name="code" class="input" maxlength="6" style="text-transform:uppercase" value="${esc(p.code)}">
           <span class="hint">Dùng trong nội dung chuyển khoản, VD ${esc(p.code)} P01 T${esc(currentPeriod().slice(5, 7))}.</span></div>
-        <div class="field full"><label for="s-paddr">Địa chỉ</label><input id="s-paddr" name="address" class="input" maxlength="200" value="${esc(p.address)}"></div>
+        <div class="field full"><label for="s-paddr">Số nhà, đường</label><input id="s-paddr" name="address" class="input" maxlength="200" value="${esc(p.address)}" placeholder="VD: Số 18 ngõ 25 đường Vạn Phúc"></div>
+        <div class="field"><label for="s-pward">Phường / xã</label><input id="s-pward" name="ward" class="input" maxlength="100" value="${esc(p.ward || '')}" placeholder="VD: Phường Hà Đông"></div>
+        <div class="field"><label for="s-pprov">Tỉnh / thành phố</label><input id="s-pprov" name="province" class="input" maxlength="100" value="${esc(p.province || '')}" placeholder="VD: Thành phố Hà Nội"></div>
+        <div class="field full"><span class="hint">Ghi theo địa giới hành chính mới: chỉ còn phường/xã và tỉnh/thành phố, không ghi quận/huyện. Dùng cho hoá đơn và tờ khai tạm trú.</span></div>
         <div class="field"><label for="s-pphone">Số điện thoại</label><input id="s-pphone" name="phone" type="tel" class="input" maxlength="30" value="${esc(p.phone)}"></div>
-        <div class="field"><label for="s-powner">Chủ nhà</label><input id="s-powner" name="owner" class="input" maxlength="100" value="${esc(p.owner)}"></div>
+        <div class="field"><label for="s-powner">Chủ nhà (chủ sở hữu)</label><input id="s-powner" name="owner" class="input" maxlength="100" value="${esc(p.owner)}" placeholder="Họ và tên đầy đủ"></div>
+        <div class="field"><label for="s-pownerid">Số CCCD của chủ nhà</label><input id="s-pownerid" name="owner_id_number" class="input" inputmode="numeric" maxlength="12" value="${esc(p.owner_id_number || '')}" autocomplete="off">
+          <span class="hint">12 số. Chỉ bạn xem được, người quản lý không thấy. Dùng khi người thuê đăng ký tạm trú.</span></div>
       </div>
       <p class="form-error"></p>
       <div class="actions"><button type="submit" class="btn primary">Lưu</button></div>
@@ -537,12 +548,17 @@ function bindProperty(el, p) {
     if (!name) throw new Error('Vui lòng nhập tên nhà trọ.');
     const code = noAccent(form.elements.code.value).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     if (!code || code.length > 6) throw new Error('Mã nhà gồm 1 đến 6 chữ cái không dấu hoặc chữ số.');
+    const ownerId = form.elements.owner_id_number.value.replace(/\s/g, '');
+    if (ownerId && !/^\d{12}$/.test(ownerId)) throw new Error('Số CCCD của chủ nhà gồm 12 chữ số.');
     await saveHouse({
       name,
       code,
       address: form.elements.address.value.trim(),
+      ward: form.elements.ward.value.trim(),
+      province: form.elements.province.value.trim(),
       phone: form.elements.phone.value.trim(),
       owner: form.elements.owner.value.trim(),
+      owner_id_number: ownerId,
       note: p.note || '',
     });
     form.elements.code.value = code;

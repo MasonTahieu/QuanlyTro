@@ -14,7 +14,9 @@ import { fromPythonDump, managerEmail } from './support/memory-store.js';
 
 const DRIVER = fileURLToPath(new URL('./py/api_driver.py', import.meta.url));
 const VOLATILE = new Set(['at', 'created_at', 'updated_at', 'confirmed_at', 'last_login']);
-const JS_EXTRA = new Set(['property_id', 'deleted', 'email']);
+// Trường chỉ bản JS có (cho tờ khai tạm trú, thêm sau khi bỏ bản Python).
+const JS_EXTRA = new Set(['property_id', 'deleted', 'email', 'gender', 'residence_status', 'residence_date',
+  'residence_until', 'ward', 'province', 'owner_id_number']);
 
 function startDriver() {
   const proc = spawn('python3', ['-I', DRIVER], { stdio: ['pipe', 'pipe', 'inherit'] });

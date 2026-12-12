@@ -239,9 +239,10 @@ service cloud.firestore {
     }
 
     // ----- Cài đặt chung (settings) và danh sách tên người dùng (people) -----
+    // config/private: số định danh (CCCD) của chủ nhà cho tờ khai tạm trú, chỉ chủ nhà đọc được.
 
     match /config/{docId} {
-      allow read: if isMember();
+      allow read: if (isMember() && docId != 'private') || isOwner();
       allow write: if isOwner();
     }
   }

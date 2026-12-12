@@ -43,6 +43,17 @@ export function contractChip(t) {
   return `<span class="chip ${c.kind === 'expired' ? 'unpaid' : 'warn'}">${esc(c.label)}</span>`;
 }
 
+/** Trạng thái đăng ký tạm trú, dạng chữ ngắn. */
+export function residenceText(t) {
+  if (t.residence_status === 'registered') {
+    return t.residence_until ? `Đã đăng ký đến ${fmtDate(t.residence_until)}` : 'Đã đăng ký';
+  }
+  if (t.residence_status === 'submitted') {
+    return t.residence_date ? `Đã nộp hồ sơ ngày ${fmtDate(t.residence_date)}` : 'Đã nộp hồ sơ';
+  }
+  return 'Chưa đăng ký';
+}
+
 export function balanceHTML(balance) {
   if (balance > 0) return `<span class="due-text">${vnd(balance)}</span>`;
   if (balance < 0) return `<span class="muted">Trả dư ${vnd(-balance)}</span>`;

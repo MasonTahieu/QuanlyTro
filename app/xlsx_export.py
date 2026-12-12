@@ -165,6 +165,9 @@ def usage(old, new):
     return new - old
 
 
+RESIDENCE_LABELS = {'': 'Chưa đăng ký', 'submitted': 'Đã nộp hồ sơ', 'registered': 'Đã đăng ký'}
+
+
 def period_label(period):
     y, m = period.split('-')
     return f'{m}/{y}'
@@ -279,16 +282,19 @@ def build_workbook(state):
 
     # ----- Người thuê -----
     tenant_sheet = Sheet('Người thuê', HC([
-        ('Phòng', 8, 'text'), ('Họ và tên', 24, 'text'), ('Số điện thoại', 14, 'text'), ('CCCD/CMND', 15, 'text'),
-        ('Ngày sinh', 12, 'date'), ('Quê quán / Thường trú', 26, 'text'), ('Biển số xe', 14, 'text'),
+        ('Phòng', 8, 'text'), ('Họ và tên', 24, 'text'), ('Số điện thoại', 14, 'text'), ('Email', 22, 'text'),
+        ('CCCD/CMND', 15, 'text'), ('Ngày sinh', 12, 'date'), ('Giới tính', 9, 'text'),
+        ('Quê quán / Thường trú', 26, 'text'), ('Biển số xe', 14, 'text'),
         ('Số người ở', 10, 'num'), ('Ngày bắt đầu HĐ', 14, 'date'), ('Ngày kết thúc HĐ', 14, 'date'),
         ('Tiền cọc', 13, 'money'), ('Trạng thái', 13, 'text'), ('Ngày trả phòng', 14, 'date'),
-        ('Tổng hoá đơn', 15, 'money'), ('Đã thanh toán', 15, 'money'), ('Công nợ', 13, 'money'),
+        ('Tạm trú', 15, 'text'), ('Hạn tạm trú', 12, 'date'), ('Tổng hoá đơn', 15, 'money'), ('Đã thanh toán', 15, 'money'), ('Công nợ', 13, 'money'),
         ('Ghi chú', 36, 'text')]), filter=True)
     for t in sorted(state['tenants'], key=lambda t: (t['status'] != 'active', room_sort(t['room_id']))):
-        tenant_sheet.add(H([room_code(t['room_id']), t['name'], t['phone'], t['id_number'], t['birth_date'],
-                            t['hometown'], t['vehicle'], t['occupants'], t['start_date'], t['end_date'], t['deposit'],
+        tenant_sheet.add(H([room_code(t['room_id']), t['name'], t['phone'], t.get('email') or '', t['id_number'],
+                            t['birth_date'], t.get('gender') or '', t['hometown'], t['vehicle'], t['occupants'],
+                            t['start_date'], t['end_date'], t['deposit'],
                             'Đang ở' if t['status'] == 'active' else 'Đã trả phòng', t['move_out_date'],
+                            RESIDENCE_LABELS.get(t.get('residence_status') or '', ''), t.get('residence_until'),
                             t['billed'], t['paid'], t['balance'], t['note']], house_of_room(t['room_id'])))
     sheets.append(tenant_sheet)
 
@@ -358,7 +364,8 @@ def build_workbook(state):
         cfg.add(['Tên nhà trọ', p['name']], bold=multi)
         if multi:
             cfg.add(['Mã nhà', p['code']])
-        cfg.add(['Địa chỉ', p['address']])
+        cfg.add(['Địa chỉ', ', '.join(str(p.get(k) or '').strip() for k in ('address', 'ward', 'province')
+                                      if str(p.get(k) or '').strip())])
         cfg.add(['Số điện thoại', p['phone']])
         cfg.add(['Đơn giá điện (đ/kWh)', f"{prices.get('electricity', 0):,}".replace(',', '.')])
         cfg.add(['Đơn giá nước (đ/m³)', f"{prices.get('water', 0):,}".replace(',', '.')])

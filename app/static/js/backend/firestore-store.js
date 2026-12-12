@@ -80,7 +80,9 @@ export function createFirestoreStore({ db, fs, ident, onError = () => {}, commit
     return [];
   }
 
-  const singleDocs = (col) => (col === 'config' ? ['config/settings', 'config/people', 'config/summary']
+  // config/private (số định danh chủ nhà) chỉ chủ nhà đọc được.
+  const singleDocs = (col) => (col === 'config'
+    ? ['config/settings', 'config/people', 'config/summary', ...(isOwner ? ['config/private'] : [])]
     : [`members/${myEmail}`]);
   const isSingle = (col) => col === 'config' || (col === 'members' && !isOwner);
 

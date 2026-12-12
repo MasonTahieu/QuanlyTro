@@ -1,6 +1,6 @@
 // Danh sách người thuê và hồ sơ từng người.
 import {
-  balanceHTML, contractChip, emptyState, houseTag, pageHead, roomCell, statusChip, tenantChip, usage,
+  balanceHTML, contractChip, emptyState, houseTag, pageHead, residenceText, roomCell, statusChip, tenantChip, usage,
 } from '../common.js';
 import { deleteTenant, openMoveOut, openTenantForm } from '../forms.js';
 import { openInvoiceForm, openPayment } from '../invoice.js';
@@ -138,12 +138,15 @@ function renderDetail(el, id) {
           <div><span>Số điện thoại</span><b>${t.phone ? `<a href="tel:${esc(t.phone.replace(/[^\d+]/g, ''))}">${esc(t.phone)}</a>` : '—'}</b></div>
           <div><span>Số CCCD</span><b>${esc(t.id_number || '—')}</b></div>
           <div><span>Ngày sinh</span><b>${t.birth_date ? fmtDate(t.birth_date) : '—'}</b></div>
+          <div><span>Giới tính</span><b>${esc(t.gender || '—')}</b></div>
+          ${t.email ? `<div><span>Email</span><b>${esc(t.email)}</b></div>` : ''}
           <div><span>Số người ở</span><b>${t.occupants || 1}</b></div>
           <div><span>Ngày vào ở</span><b>${t.start_date ? fmtDate(t.start_date) : '—'}</b></div>
           <div><span>Hợp đồng đến</span><b>${t.end_date ? fmtDate(t.end_date) : '—'}</b></div>
           <div><span>Tiền cọc</span><b>${vnd(t.deposit)}</b></div>
           ${t.status === 'left' ? `<div><span>Đã hoàn cọc</span><b>${t.deposit_refund != null ? vnd(t.deposit_refund) : '—'}</b></div>` : ''}
           <div><span>Xe</span><b>${esc(t.vehicle || '—')}</b></div>
+          <div><span>Tạm trú</span><b>${esc(residenceText(t))}</b></div>
         </div>
         ${t.hometown ? `<p style="margin-top:12px"><span class="muted">Quê quán:</span> ${esc(t.hometown)}</p>` : ''}
         ${t.note ? `<p style="margin-top:6px;white-space:pre-line"><span class="muted">Ghi chú:</span> ${esc(t.note)}</p>` : ''}

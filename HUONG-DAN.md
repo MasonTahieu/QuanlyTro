@@ -88,7 +88,8 @@ Mở app trên máy nào (máy tính, điện thoại) cũng xem được cùng 
 ## 4. Phòng và người thuê
 
 - **Phòng**: thêm, sửa giá thuê và chọn các phí dịch vụ áp dụng cho từng phòng. Khi có nhiều nhà, form thêm phòng có ô **Nhà**, mặc định là nhà đang xem. Trang chi tiết phòng có người đang ở, toàn bộ hoá đơn, khách cũ và các khoản thu chi gắn với phòng.
-- **Thêm người thuê**: họ tên, số điện thoại, CCCD, ngày vào ở, ngày hết hạn hợp đồng, tiền cọc, số người ở. Có nút chọn nhanh hợp đồng 6, 12, 24 tháng và cọc 1 hoặc 2 tháng tiền phòng.
+- **Thêm người thuê**: họ tên, số điện thoại, CCCD, ngày sinh, giới tính, email, ngày vào ở, ngày hết hạn hợp đồng, tiền cọc, số người ở. Có nút chọn nhanh hợp đồng 6, 12, 24 tháng và cọc 1 hoặc 2 tháng tiền phòng.
+- **Tạm trú**: trong form người thuê, mục *Tạm trú* ghi người đó *Chưa đăng ký*, *Đã nộp hồ sơ* (kèm ngày nộp) hay *Đã được đăng ký* (kèm ngày được đăng ký và hạn tạm trú). Người ở từ 30 ngày trở lên phải đăng ký tạm trú. Hạn tạm trú tối đa 2 năm, phải gia hạn trong 15 ngày trước khi hết hạn. Nút *Theo hợp đồng* lấy hạn bằng ngày kết thúc hợp đồng (không quá 2 năm). Ngày sinh, giới tính và CCCD sẽ dùng để tự điền tờ khai tạm trú (sắp có).
 - **Người ở cùng**: số người của phòng là tổng "số người ở" của mọi hồ sơ đang thuê trong phòng. Phí tính theo đầu người (nếu có) dùng số này. Vì vậy khi tạo hồ sơ riêng cho người ở cùng, đừng tính họ thêm một lần nữa trong số người của hồ sơ chính.
 - **Hoá đơn lẻ**: khách vào ở hoặc trả phòng giữa tháng thì dùng **Lập hoá đơn lẻ**, mở mục *Tính tiền phòng theo số ngày ở* để app tự tính tiền theo ngày.
 - **Trả phòng**: mở người thuê, bấm **Trả phòng**. Nếu còn tiền chưa tính, bấm **Lập hoá đơn cuối** trước. Sau đó chọn:
@@ -135,6 +136,8 @@ Lưu ý: thu chi tính theo **ngày nhận tiền thực tế**. Doanh thu theo 
 - **Người quản lý**: thêm người trông nhà bằng email Google của họ (xem mục 9).
 - **Cài đặt riêng của nhà** (có nhiều nhà thì chọn nhà ở ô cạnh tiêu đề):
   - **Thông tin nhà trọ**: tên, mã nhà, địa chỉ, số điện thoại in trên đầu hoá đơn.
+    - Địa chỉ chia 3 ô: *Số nhà, đường*; *Phường / xã*; *Tỉnh / thành phố*. Ghi theo địa giới mới, không ghi quận/huyện.
+    - *Chủ nhà (chủ sở hữu)* và *Số CCCD của chủ nhà* dùng cho tờ khai tạm trú. Số CCCD chỉ chủ nhà xem được, người quản lý không thấy.
   - **Đơn giá điện nước và phí dịch vụ**: giá mới chỉ áp dụng cho hoá đơn lập sau đó. Hoá đơn cũ giữ nguyên giá lúc lập.
   - **Hoá đơn**: cách làm tròn tổng tiền, mẫu nội dung chuyển khoản, bật hoặc tắt mã QR, lời nhắn cuối hoá đơn.
   - **Tài khoản nhận tiền**: ngân hàng, số tài khoản, tên chủ tài khoản. Nên quét thử mã QR mẫu bằng app ngân hàng để chắc chắn tên hiện ra đúng.

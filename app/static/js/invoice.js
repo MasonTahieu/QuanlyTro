@@ -1,5 +1,6 @@
 // Hoá đơn: xem / chia sẻ ảnh / sao chép, lập & sửa hoá đơn, thu tiền.
 import { api } from './api.js';
+import { fullAddress } from './backend/settings.js';
 import { bindInAppBanner, inAppBanner } from './inapp.js';
 import { asciiNote, drawQr, qrSvg, vietQrPayload } from './qr.js';
 import {
@@ -91,7 +92,7 @@ export function receiptHTML(inv) {
   const lines = invoiceLines(inv);
   const noteText = inv.note && inv.note !== inv.rent_note ? inv.note : '';
   const footer = cfg.footer || '';
-  const contact = [prop.address, prop.phone ? `ĐT: ${prop.phone}` : ''].filter(Boolean).join(' – ');
+  const contact = [fullAddress(prop), prop.phone ? `ĐT: ${prop.phone}` : ''].filter(Boolean).join(' – ');
   const qrNote = transferNote(inv);
   let bankBlock = '';
   if (!paid && (bank.account || bank.holder)) {
@@ -228,7 +229,7 @@ export async function invoiceCanvas(inv) {
     ctx.beginPath(); ctx.moveTo(P, yy); ctx.lineTo(W - P, yy); ctx.stroke(); ctx.restore();
   };
   text(prop.name || 'Nhà trọ', W / 2, y, `600 18px ${SANS}`, INK, 'center');
-  const contact = [prop.address, prop.phone ? `ĐT: ${prop.phone}` : ''].filter(Boolean).join(' – ');
+  const contact = [fullAddress(prop), prop.phone ? `ĐT: ${prop.phone}` : ''].filter(Boolean).join(' – ');
   if (contact) { y += 22; text(contact, W / 2, y, `14px ${SANS}`, INK2, 'center'); }
   y += 44; text('HOÁ ĐƠN TIỀN PHÒNG', W / 2, y, `700 32px ${SERIF}`, INK, 'center');
   y += 26; text(`Tháng ${periodLabel(inv.period)}`, W / 2, y, `15px ${SANS}`, INK2, 'center');

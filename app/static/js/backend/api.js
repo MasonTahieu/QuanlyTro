@@ -26,10 +26,11 @@ import { APP_VERSION } from '../version.js';
 
 // Giá trị mặc định của từng bảng khi thêm mới (như DEFAULT trong SQLite).
 const DEFAULTS = {
-  properties: { address: '', phone: '', owner: '', settings: {}, active: true, sort: 0, note: '' },
+  properties: { address: '', ward: '', province: '', phone: '', owner: '', settings: {}, active: true, sort: 0, note: '' },
   rooms: { name: '', floor: '', area: null, rent: 0, services: null, elec_start: null, water_start: null, note: '' },
   tenants: { phone: '', id_number: '', birth_date: null, hometown: '', vehicle: '', occupants: 1, start_date: null,
-    end_date: null, deposit: 0, status: 'active', move_out_date: null, deposit_refund: null, note: '' },
+    end_date: null, deposit: 0, status: 'active', move_out_date: null, deposit_refund: null, note: '',
+    gender: '', email: '', residence_status: '', residence_date: null, residence_until: null },
   invoices: { tenant_id: null, tenant_name: '', elec_old: null, elec_new: null, elec_price: 0, water_old: null,
     water_new: null, water_price: 0, rent: 0, rent_note: '', fees: [], adjust: 0, adjust_note: '', elec_amount: 0,
     water_amount: 0, fees_amount: 0, rounding: 0, total: 0, note: '', created_by: null },
@@ -43,6 +44,11 @@ const DEFAULTS = {
 const READING_FIELDS = ['elec_old', 'elec_new', 'water_old', 'water_new'];
 const PROPERTY_CODE_RE = /^[A-Z0-9]{1,6}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Tạm trú: '' chưa đăng ký, 'submitted' đã nộp hồ sơ, 'registered' đã được đăng ký.
+const RESIDENCE_STATUSES = ['', 'submitted', 'registered'];
+const GENDERS = ['', 'Nam', 'Nữ'];
+// Số định danh cá nhân (CCCD) 12 chữ số; CMND cũ 9 chữ số.
+const ID_NUMBER_RE = /^(\d{9}|\d{12})$/;
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const isDict = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -256,6 +262,8 @@ export function createBackend({ store, ids, clock }) {
     let out = state;
     const byDateDesc = (a, b) => cmp(b.date, a.date) || cmp(b.id, a.id);
     if (ctx.isOwner) {
+      const ownerIds = store.config('private')?.owner_id_numbers || {};
+      for (const p of out.properties) p.owner_id_number = ownerIds[String(p.id)] || '';
       out.users = users.map((u) => ({ ...u }));
       out.handovers = all('handovers').slice().sort(byDateDesc).map((h) => ({ ...h }));
       out.cash = cashSummary();
@@ -387,6 +395,27 @@ export function createBackend({ store, ids, clock }) {
     data.end_date = end;
     data.deposit = integer(b.deposit, 'tiền cọc', { minimum: 0, def: 0 });
     data.note = text(b.note, 2000);
+    // Các trường thêm cho tờ khai tạm trú: chỉ đổi khi có gửi lên (form cũ, bản ghi cũ không bị xoá mất).
+    if (has(b, 'gender')) {
+      const gender = text(b.gender, 5);
+      if (!GENDERS.includes(gender)) throw new ApiError(400, 'Giới tính chỉ chọn Nam hoặc Nữ.');
+      data.gender = gender;
+    }
+    if (has(b, 'email')) {
+      const email = text(b.email, 100);
+      if (email && !EMAIL_RE.test(email)) throw new ApiError(400, 'Email không hợp lệ, VD: ten@gmail.com.');
+      data.email = email;
+    }
+    if (has(b, 'residence_status')) {
+      const status = text(b.residence_status, 20);
+      if (!RESIDENCE_STATUSES.includes(status)) throw new ApiError(400, 'Trạng thái tạm trú không hợp lệ.');
+      data.residence_status = status;
+      data.residence_date = status ? dateStr(b.residence_date, 'ngày nộp/đăng ký tạm trú') : null;
+      data.residence_until = status === 'registered' ? dateStr(b.residence_until, 'hạn tạm trú') : null;
+      if (data.residence_date && data.residence_until && data.residence_until < data.residence_date) {
+        throw new ApiError(400, 'Hạn tạm trú phải sau ngày đăng ký.');
+      }
+    }
     if (has(b, 'status')) {
       const status = text(b.status, 10);
       if (status !== 'active' && status !== 'left') throw new ApiError(400, 'Trạng thái không hợp lệ.');
@@ -841,8 +870,26 @@ export function createBackend({ store, ids, clock }) {
     if (!code) code = codeFromName(name, others);
     if (!PROPERTY_CODE_RE.test(code)) throw new ApiError(400, 'Mã nhà gồm 1 đến 6 chữ cái không dấu hoặc chữ số, VD: VP.');
     if (others.has(code)) throw new ApiError(409, `Mã nhà "${code}" đã được dùng cho nhà khác.`);
-    return { name, code, address: text(b.address, 200), phone: text(b.phone, 30), owner: text(b.owner, 100),
+    const info = { name, code, address: text(b.address, 200), phone: text(b.phone, 30), owner: text(b.owner, 100),
       note: text(b.note, 500) };
+    if (has(b, 'ward')) info.ward = text(b.ward, 100);
+    if (has(b, 'province')) info.province = text(b.province, 100);
+    return info;
+  }
+
+  // Số định danh của chủ nhà (chủ sở hữu chỗ ở, cho tờ khai tạm trú) nằm ở config/private:
+  // chỉ chủ nhà đọc được, người quản lý không thấy.
+  function ownerIdOp(ops, b, propertyId) {
+    if (!has(b, 'owner_id_number')) return;
+    const value = String(b.owner_id_number ?? '').replace(/\s/g, '');
+    if (value && !ID_NUMBER_RE.test(value)) throw new ApiError(400, 'Số định danh (CCCD) của chủ nhà gồm 12 chữ số.');
+    const data = { ...(store.config('private') || {}) };
+    delete data.updated_at;
+    const ownerIds = { ...(data.owner_id_numbers || {}) };
+    if (value) ownerIds[String(propertyId)] = value;
+    else delete ownerIds[String(propertyId)];
+    data.owner_id_numbers = ownerIds;
+    ops.push({ type: 'set', col: 'config', key: 'private', data });
   }
 
   // Cài đặt cho nhà mới: chép từ nhà mẫu (mặc định là nhà đầu tiên); copyFrom = 0 là để trống.
@@ -867,6 +914,7 @@ export function createBackend({ store, ids, clock }) {
     const sort = all('properties').reduce((m, p) => Math.max(m, p.sort ?? 0), 0) + 1;
     const ops = [];
     const id = insertOp(ops, 'properties', { ...info, settings, sort });
+    ownerIdOp(ops, b, id);
     summaryOp(ops, { property_count: all('properties').length + 1 });
     logOp(ops, ctx, 'them', 'property', id, id, `Thêm nhà ${info.name} (mã ${info.code})`);
     return { ops, result: { id, code: info.code } };
@@ -901,6 +949,7 @@ export function createBackend({ store, ids, clock }) {
       update.settings = current;
     }
     if (Object.keys(update).length) updateOp(ops, 'properties', propertyId, update);
+    ownerIdOp(ops, b, propertyId);
     const name = data.name || prop.name;
     if (has(data, 'active') && data.active !== Boolean(prop.active)) {
       logOp(ops, ctx, 'sua', 'property', propertyId, propertyId, `${data.active ? 'Dùng lại' : 'Ngừng dùng'} nhà ${name}`);
@@ -1132,7 +1181,7 @@ export function createBackend({ store, ids, clock }) {
     }
     collections.members = all('members').map(cleanDoc).sort((x, y) => cmp(x.email, y.email));
     collections.config = {};
-    for (const name of ['settings', 'people', 'summary']) {
+    for (const name of ['settings', 'people', 'summary', 'private']) {
       const c = store.config(name);
       if (c) collections.config[name] = cleanDoc(c);
     }
@@ -1202,6 +1251,8 @@ export function createBackend({ store, ids, clock }) {
     for (const m of all('members')) if (!keepEmails.has(m.email)) ops.push({ type: 'remove', col: 'members', key: m.email });
     const settings = isDict(c.config?.settings) ? cleanDoc(c.config.settings) : {};
     ops.push({ type: 'set', col: 'config', key: 'settings', data: settings });
+    // Bản sao lưu cũ (trước khi có số định danh chủ nhà) thì giữ nguyên số đang có.
+    if (isDict(c.config?.private)) ops.push({ type: 'set', col: 'config', key: 'private', data: cleanDoc(c.config.private) });
     peopleOp(ops, members);
     summaryOp(ops, { property_count: c.properties.length });
     logOp(ops, ctx, 'khoi-phuc', 'backup', null, null,

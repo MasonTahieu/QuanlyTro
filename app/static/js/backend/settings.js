@@ -93,3 +93,8 @@ export function codeFromName(name, taken = []) {
   }
   return base.slice(0, 6);
 }
+
+/** Địa chỉ đầy đủ của nhà: số nhà/đường, phường/xã, tỉnh/thành phố (địa giới 2 cấp từ 2025). */
+export function fullAddress(p) {
+  return [p?.address, p?.ward, p?.province].map((x) => String(x || '').trim()).filter(Boolean).join(', ');
+}
