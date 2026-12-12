@@ -1,6 +1,6 @@
 # Kế hoạch: tự điền tờ khai đăng ký tạm trú (CT01)
 
-Trạng thái: **đã xong bước 1 (v3.1.0) và bước 2 (v3.2.0)**. Lập ngày 12/12/2026, sửa cùng ngày: in trên mẫu gốc, thêm phần phòng nhiều người.
+Trạng thái: **đã xong bước 1 (v3.1.0), bước 2 (v3.2.0) và bước 3 (v3.3.0)**. Lập ngày 12/12/2026, sửa cùng ngày: in trên mẫu gốc, thêm phần phòng nhiều người.
 
 ## 1. Quy định đang áp dụng (đã tìm hiểu)
 
@@ -133,3 +133,10 @@ Mỗi bước là một phiên bản riêng, đưa lên app và GitHub sau khi x
 - Kiểm thử `test/ct01.test.js`: không điền gì thì chữ giống hệt mẫu gốc; điền đủ thì ngoài chỗ điền, chữ của mẫu giữ nguyên; file Word hợp lệ, khổ A4.
 - Đã mở bằng Microsoft Word và so với bản PDF của Công báo: mỗi tờ khai đúng 2 trang như mẫu (trang tờ khai, trang chú thích), không có trang trắng.
 - Chưa làm: văn bản đồng ý cho đăng ký tạm trú của chủ nhà (cách c của chú thích (5)).
+
+## 8. Đã làm ở bước 3 (v3.3.0)
+- Nút **Quét CCCD** trong form người thuê: camera (khung ngắm, đọc vùng giữa) hoặc chọn ảnh có sẵn (thử nhiều cỡ và nhiều vùng của ảnh).
+- Đọc mã: `BarcodeDetector` nếu trình duyệt có (Chrome, Android); không có (Safari, iPhone) thì dùng jsQR 1.4.0 (Apache-2.0) đặt trong `app/static/vendor/jsqr/`, chỉ tải khi mở màn quét.
+- `app/static/js/cccd.js` đọc nội dung: số định danh | CMND cũ | họ tên | ngày sinh | giới tính | nơi thường trú | ngày cấp. Kiểm tra 12 số và ngày có thật; mã không phải CCCD thì báo, không điền. Sửa chữ bị đọc nhầm mã (UTF-8 thành Latin-1).
+- Kiểm thử `test/cccd.test.js` với ảnh QR dữ liệu giả `test/fixtures/cccd-qr-gia.png`. Đã thử trong trình duyệt với ảnh giả làm ảnh chụp (thu nhỏ, xoay, nhiễu), cả hai cách đọc.
+- Cần thử thêm: quét CCCD thật bằng camera điện thoại (iPhone và Android). Thẻ Căn cước mẫu mới có thể có thêm trường ở cuối: app bỏ qua.

@@ -2,6 +2,7 @@
 import { api } from './api.js';
 import { suggestRoomCode } from './common.js';
 import { openInvoiceForm } from './invoice.js';
+import { scanCccd } from './scan-cccd.js';
 import {
   S, canEdit, currentProp, defaultPropertyId, houseName, isOwner, multi, personName, propSettings, property, refresh, room,
   roomInvoices, roomLabel, roomOccupants, roomTenants,
@@ -139,6 +140,10 @@ export function openTenantForm({ tenant: t = null, roomId = null } = {}) {
     body: `
       <form id="tenant-form" novalidate>
         <fieldset class="fieldset">
+          <div class="scan-row">
+            <button type="button" class="btn" data-act="scan-cccd">${icon('qr')}Quét CCCD</button>
+            <span class="hint" data-out="scan-note">Quét mã QR trên thẻ để điền họ tên, số CCCD, ngày sinh, giới tính và địa chỉ thường trú.</span>
+          </div>
           <div class="form-grid">
             <div class="field"><label for="t-name" class="req">Họ và tên</label>
               <input id="t-name" name="name" class="input" maxlength="100" value="${esc(t?.name || '')}" autocomplete="off"></div>
@@ -217,6 +222,23 @@ export function openTenantForm({ tenant: t = null, roomId = null } = {}) {
     showResidence();
   });
   showResidence();
+  form.querySelector('[data-act=scan-cccd]').addEventListener('click', async () => {
+    const r = await scanCccd();
+    if (!r) return;
+    const fields = [['name', r.name, 'họ tên'], ['id_number', r.id_number, 'số CCCD'], ['birth_date', r.birth_date, 'ngày sinh'],
+      ['gender', r.gender, 'giới tính'], ['hometown', r.hometown, 'địa chỉ thường trú']];
+    const filled = [];
+    for (const [name, value, label] of fields) {
+      if (!value) continue;
+      form.elements[name].value = value;
+      form.elements[name].classList.add('just-filled');
+      filled.push(label);
+    }
+    setTimeout(() => form.querySelectorAll('.just-filled').forEach((x) => x.classList.remove('just-filled')), 2500);
+    const note = form.querySelector('[data-out=scan-note]');
+    note.textContent = `Đã điền ${filled.join(', ')} từ CCCD. Kiểm tra lại trước khi lưu.`;
+    note.classList.add('ok-text');
+  });
   form.addEventListener('click', (e) => {
     const b = e.target.closest('.quick button');
     if (!b) return;
