@@ -1,6 +1,6 @@
 # Kế hoạch: tự điền tờ khai đăng ký tạm trú (CT01)
 
-Trạng thái: **bản kế hoạch, chưa làm**. Lập ngày 12/12/2026.
+Trạng thái: **bản kế hoạch, chưa làm**. Lập ngày 12/12/2026, sửa cùng ngày: in trên mẫu gốc, thêm phần phòng nhiều người.
 
 ## 1. Quy định đang áp dụng (đã tìm hiểu)
 
@@ -15,11 +15,23 @@ Trạng thái: **bản kế hoạch, chưa làm**. Lập ngày 12/12/2026.
 | Nơi nộp | Công an **xã/phường/đặc khu** nơi có phòng (không còn cấp huyện). Nộp trực tiếp, qua Cổng dịch vụ công hoặc **VNeID** (cần định danh mức 2). | Mẫu CT01, ltvlaw.com |
 | Lệ phí | Nộp qua VNeID được miễn từ 01/4/2026 đến hết 31/12/2026 (theo các bài hướng dẫn, chưa đối chiếu văn bản gốc). | thuvienphapluat.vn |
 
-Cần hỏi lại Công an phường nơi có nhà trước khi dùng thật: họ có nhận tờ khai in từ app không, có cần kèm hợp đồng thuê không, và khi nhiều người ở chung một phòng thì họ muốn mỗi người một tờ hay một tờ cho cả phòng.
+Thêm từ toàn văn Thông tư 116/2026 (file Word chính thức trên Công báo Chính phủ):
+- **Điều 21 khoản 1 điểm d:** biểu mẫu CT01 "in trên khổ giấy 210 mm x 297 mm (A4), in bằng mực đen trên nền giấy trắng". Biểu mẫu được dùng dạng điện tử hoặc in từ máy tính. Vì vậy app sẽ **in đúng mẫu gốc**, không tự thiết kế lại (xem 4.2).
+- **Điều 12 khoản 3:** khi người thuê chấm dứt việc thuê, **người cho thuê có trách nhiệm thông báo** cho cơ quan đăng ký cư trú để xoá đăng ký tạm trú. Đây là nghĩa vụ của chủ nhà, app sẽ nhắc khi trả phòng (xem 4.4).
+
+### Phòng nhiều người: mỗi người một tờ hay một tờ cho cả phòng?
+Theo Luật Cư trú Điều 10 (bản hợp nhất 06/VBHN-VPQH 2026), **cả hai cách đều hợp lệ**:
+- Người có quan hệ gia đình (vợ chồng, cha mẹ con, anh chị em ruột…) ở cùng chỗ ở thì có thể đăng ký tạm trú theo hộ gia đình.
+- Người **không có quan hệ gia đình**, nếu đủ điều kiện tạm trú tại cùng một chỗ ở hợp pháp, thì **được đăng ký vào cùng một hộ**.
+- Nhiều hộ có thể cùng đăng ký tạm trú tại một chỗ ở.
+
+Chưa thấy văn bản hay hướng dẫn chính thức nào bắt buộc phải gộp hay phải tách. Chọn cho app:
+- **Mặc định: mỗi người một tờ**, ai cũng là chủ hộ của mình (mục 8 ghi "Chủ hộ", mục 11 để trống). Lý do: người ở ghép hay chuyển đi lệch nhau. Nếu gộp một hộ mà chủ hộ chuyển đi trước, những người còn lại phải làm thêm thủ tục thay đổi chủ hộ (Thông tư 116, Điều 9 khoản 1). Trên VNeID, mỗi người cũng tự nộp bằng tài khoản của mình.
+- **Gộp một tờ:** dành cho gia đình (vợ chồng, con…) hoặc khi người thuê muốn. Một người làm chủ hộ, những người còn lại vào bảng mục 11 kèm "mối quan hệ với chủ hộ" (VD: Vợ, Con, Bạn).
 
 ## 2. Mẫu CT01 (bản Thông tư 116/2026) — nguyên văn các mục
 
-Khổ A4 dọc, font Times New Roman, 2 trang chính + 2 trang chú thích.
+Khổ A4 dọc, font Times New Roman. Lấy từ **toàn văn chính thức** trên Công báo (congbao.chinhphu.vn, file Word `2026_435_116/2026/TT-BCA.docx`). Trong file đó, mẫu CT01 gồm 40 phần tử: các dòng chấm, 2 bảng 12 ô số định danh, bảng thành viên 6 cột × 9 dòng, bảng 4 ô ký và phần chú thích.
 
 - Góc trên: "Mẫu CT01 ban hành kèm theo Thông tư số 116/2026/TT-BCA ngày 29 tháng 6 năm 2026 của Bộ trưởng Bộ Công an"
 - Quốc hiệu, tiêu ngữ; tiêu đề **TỜ KHAI THAY ĐỔI THÔNG TIN CƯ TRÚ**
@@ -62,14 +74,22 @@ CCCD gắn chip có mã QR ở mặt trước, chứa số CCCD, họ tên, ngà
 - Ảnh chỉ xử lý ngay trên máy, không tải lên, không lưu.
 - Thử với CCCD thật để chắc chắn đúng định dạng các trường.
 
-### 4.2. Tạo tờ khai CT01 điền sẵn
+### 4.2. In tờ khai CT01 điền sẵn, **trên đúng mẫu gốc của nhà nước**
 Nút **"Tờ khai tạm trú (CT01)"** trong thẻ người thuê và trong trang phòng.
-- Điền sẵn toàn bộ các mục ở phần 2, kể cả 12 ô số định danh, ô "Kính gửi", mục 10 và ngày ký.
-- Xuất file **Word (.docx)** dựng lại đúng bố cục mẫu (A4, Times New Roman), tự tạo bằng JS (đã có sẵn bộ nén zip dùng cho file Excel), không cần máy chủ.
-  - Lý do chọn Word: in ở đâu cũng được; sửa tay được nếu Công an phường yêu cầu ghi khác; gửi qua Zalo bằng nút Chia sẻ như ảnh hoá đơn.
-  - PDF đẹp hơn nhưng phải nhúng font tiếng Việt (vài trăm KB) và không sửa được. Có thể thêm sau nếu cần.
-- Có màn **xem trước** và cho sửa nhanh mục 10, Kính gửi, ngày ký trước khi xuất.
-- Phòng nhiều người: mặc định **mỗi người một tờ** (ai cũng là chủ hộ của mình). Tuỳ chọn gộp **một tờ cho cả phòng**: chọn một người làm chủ hộ, những người còn lại vào bảng mục 11.
+- **Không tự vẽ lại mẫu.** Cắt nguyên phần mẫu CT01 từ file Word chính thức của Thông tư 116 trên Công báo thành file `CT01.docx`, đặt trong app. Giữ nguyên chữ, bảng, khổ giấy, lề và font. Chỉ bỏ phần đầu trang và số trang của Công báo.
+  - Đã làm thử: phần CT01 tách ra được trọn vẹn, file mở được bằng Microsoft Word.
+- Khi xuất, app chỉ **chèn chữ vào chỗ trống** của mẫu gốc:
+  - viết thông tin lên các dòng chấm;
+  - mỗi chữ số định danh vào một ô trong 12 ô;
+  - điền từng dòng vào bảng mục 11;
+  - điền "…, ngày … tháng … năm …" ở các ô ký.
+  
+  Ngoài những chỗ đó, không đổi bất cứ thứ gì của mẫu. Nội dung là của người khai, nên tờ khai vẫn là mẫu CT01 chính thức. Điều 21 Thông tư 116 cho phép in từ máy tính trên giấy A4, mực đen.
+- Kết quả là file **Word (.docx)**: in ở đâu cũng được, sửa tay được, gửi qua Zalo bằng nút Chia sẻ. Nhắc in A4, đen trắng.
+- Khi mẫu thay đổi (thông tư mới), chỉ cần thay file `CT01.docx` gốc. Có bài kiểm thử báo lỗi nếu mẫu mới không còn các chỗ trống app cần điền.
+- Có màn **xem trước nội dung sẽ điền**, cho sửa nhanh mục 10, Kính gửi, ngày ký trước khi xuất.
+- Phòng nhiều người: xem mục "Phòng nhiều người" ở phần 1. Mặc định mỗi người một tờ; tuỳ chọn gộp một tờ.
+- Không nên tự viết thêm chữ vào ô ký của chủ nhà, vì người ký phải tự ghi "nội dung đồng ý". App chỉ điền họ tên và số định danh ở dòng (8) khi chọn xác nhận qua VNeID.
 - Kiểm tra trước khi xuất, báo rõ còn thiếu gì: thiếu CCCD, ngày sinh, giới tính hay địa chỉ nhà; người dưới 18 tuổi thì nhắc cần cha/mẹ ký ô (6).
 - Kèm tuỳ chọn **văn bản đồng ý cho đăng ký tạm trú** của chủ nhà (cách c của chú thích (5)), cho trường hợp chủ nhà không có mặt để ký.
 
@@ -85,7 +105,7 @@ Nộp online không cần giấy, nhưng người khai vẫn phải gõ lại đ
 - Trang Tổng quan có thẻ **"Tạm trú"**:
   - người vào ở **quá 30 ngày** mà chưa đăng ký;
   - người sắp hết hạn tạm trú (**còn ≤ 15 ngày**, đúng hạn gia hạn của luật).
-- Khi trả phòng: nhắc việc xoá đăng ký tạm trú (để sau, cần tìm hiểu thêm thủ tục).
+- Khi trả phòng: nhắc chủ nhà **thông báo xoá đăng ký tạm trú** cho người đó. Đây là trách nhiệm của người cho thuê theo Thông tư 116 Điều 12 khoản 3.
 - File Excel: thêm cột trạng thái tạm trú ở sheet Người thuê.
 
 ## 5. Các bước làm
@@ -93,7 +113,7 @@ Nộp online không cần giấy, nhưng người khai vẫn phải gõ lại đ
 | Bước | Việc | Kiểm tra |
 |---|---|---|
 | 1 | Thêm dữ liệu: giới tính, email, trạng thái/hạn tạm trú cho người thuê; địa chỉ tách 3 phần và CCCD chủ nhà cho nhà. Sửa form, sao lưu/khôi phục, file Excel, luật Firestore (CCCD chủ nhà chỉ chủ nhà đọc được). | Bài kiểm thử backend; sao lưu cũ vẫn khôi phục được |
-| 2 | Tạo file CT01 (.docx): mỗi người một tờ hoặc gộp cả phòng; màn xem trước; kiểm tra thiếu thông tin. | Bài kiểm thử nội dung XML; mở bằng Microsoft Word thật, in thử ra PDF so với mẫu gốc |
+| 2 | Lưu mẫu gốc `CT01.docx` (cắt từ file Công báo); viết phần điền chữ vào chỗ trống; mỗi người một tờ hoặc gộp cả phòng; màn xem trước; kiểm tra thiếu thông tin. | Bài kiểm thử: ngoài chỗ điền, phần còn lại giống hệt mẫu gốc; mở bằng Microsoft Word thật và so với bản PDF của Thông tư |
 | 3 | Quét QR CCCD (camera và ảnh có sẵn). | Thử bằng ảnh QR mẫu; nhờ bạn thử với một CCCD thật |
 | 4 | Màn "Nộp trên VNeID" với nút sao chép. | Xem trên điện thoại |
 | 5 | Theo dõi trạng thái, thẻ nhắc ở Tổng quan, cột Excel. | Bài kiểm thử mốc 30 ngày / 15 ngày |
