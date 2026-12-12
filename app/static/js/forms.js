@@ -6,7 +6,7 @@ import {
   S, canEdit, currentProp, defaultPropertyId, houseName, isOwner, multi, personName, propSettings, property, refresh, room,
   roomInvoices, roomLabel, roomOccupants, roomTenants,
 } from './store.js';
-import { confirmBox, handleSubmit, icon, modal, seg, showError, toast } from './ui.js';
+import { choiceBox, confirmBox, handleSubmit, icon, modal, seg, showError, toast } from './ui.js';
 import {
   addMonths, bindMoneyInputs, esc, fmtDate, money, num, parseMoney, readForm, todayISO, vnd,
 } from './util.js';
@@ -131,8 +131,10 @@ export function openTenantForm({ tenant: t = null, roomId = null } = {}) {
       return rooms.length ? `<optgroup label="${esc(h.name)}">${rooms.map(roomOption).join('')}</optgroup>` : '';
     }).join('')
     : d.all.rooms.filter((r) => r.property_id === houses[0]?.id || r.id === rid).map(roomOption).join('');
+  // Thêm từ trang phòng đang có người: là người ở cùng, lấy ngày vào ở và hạn hợp đồng theo người thuê chính.
+  const mate = !t && roomId ? roomTenants(roomId)[0] : null;
   const m = modal({
-    title: t ? `Sửa thông tin ${t.name}` : 'Thêm người thuê',
+    title: t ? `Sửa thông tin ${t.name}` : mate ? `Thêm người ở cùng phòng ${roomLabel(roomId)}` : 'Thêm người thuê',
     size: 'wide',
     body: `
       <form id="tenant-form" novalidate>
@@ -160,9 +162,9 @@ export function openTenantForm({ tenant: t = null, roomId = null } = {}) {
           <div class="fieldset-title">${icon('calendar')}Hợp đồng</div>
           <div class="form-grid">
             <div class="field"><label for="t-start">Ngày bắt đầu</label>
-              <input id="t-start" name="start_date" class="input" type="date" value="${esc(t ? t.start_date || '' : todayISO())}"></div>
+              <input id="t-start" name="start_date" class="input" type="date" value="${esc(t ? t.start_date || '' : mate?.start_date || todayISO())}"></div>
             <div class="field"><label for="t-end">Ngày kết thúc</label>
-              <input id="t-end" name="end_date" class="input" type="date" value="${esc(t?.end_date || '')}">
+              <input id="t-end" name="end_date" class="input" type="date" value="${esc(t ? t.end_date || '' : mate?.end_date || '')}">
               <div class="quick" data-quick="end">
                 <button type="button" data-months="6">6 tháng</button><button type="button" data-months="12">1 năm</button><button type="button" data-months="24">2 năm</button>
               </div></div>
@@ -176,7 +178,7 @@ export function openTenantForm({ tenant: t = null, roomId = null } = {}) {
         <p class="form-error"></p>
       </form>`,
     foot: `<button type="button" class="btn" data-close>Huỷ</button>
-           <button type="submit" form="tenant-form" class="btn primary">${t ? 'Lưu thay đổi' : 'Thêm người thuê'}</button>`,
+           <button type="submit" form="tenant-form" class="btn primary">${t ? 'Lưu thay đổi' : mate ? 'Thêm người ở cùng' : 'Thêm người thuê'}</button>`,
   });
   const form = m.el.querySelector('form');
   bindMoneyInputs(form);
@@ -198,15 +200,38 @@ export function openTenantForm({ tenant: t = null, roomId = null } = {}) {
     const body = { ...v, room_id: Number(v.room_id), occupants: v.occupants || 1, deposit: v.deposit || 0 };
     if (!t) {
       const others = roomTenants(body.room_id);
-      if (others.length) {
+      // Hồ sơ đang "gánh" nhiều người nhất: thường là người thuê chính khai "3 người" nhưng chỉ có tên một người.
+      const host = [...others].sort((x, y) => (y.occupants || 1) - (x.occupants || 1))[0];
+      const total = roomOccupants(body.room_id);
+      const adding = body.occupants || 1;
+      let shrinkHost = false;
+      if (host && (host.occupants || 1) > adding) {
+        const label = esc(roomLabel(body.room_id));
+        const choice = await choiceBox({
+          title: `Phòng ${label} đang tính ${total} người`,
+          message: `Hồ sơ của <b>${esc(host.name)}</b> đang ghi ${host.occupants} người ở. Nếu ${esc(body.name)} là một trong số đó, app chỉ thêm thông tin, `
+            + `số người của phòng giữ nguyên ${total} (giảm hồ sơ ${esc(host.name)} xuống ${host.occupants - adding} người).<br><br>`
+            + `Nếu ${esc(body.name)} mới chuyển đến, phòng sẽ tính <b>${total + adding} người</b> (phí tính theo đầu người cũng theo số này).`,
+          choices: [
+            { label: 'Người mới chuyển đến', value: 'new' },
+            { label: `Đã tính trong ${host.occupants} người`, value: 'inside', kind: 'primary' },
+          ],
+        });
+        if (!choice) return;
+        shrinkHost = choice === 'inside';
+      } else if (others.length) {
         const ok = await confirmBox({
           title: 'Phòng đang có người thuê',
-          message: `Phòng ${esc(roomLabel(body.room_id))} đang có ${esc(others.map((x) => `${x.name} (${x.occupants || 1} người)`).join(', '))}. Nếu khách cũ đã chuyển đi, hãy bấm "Trả phòng" cho khách cũ trước.<br><br>Nếu thêm, phòng sẽ tính là <b>${roomOccupants(body.room_id) + (body.occupants || 1)} người</b> (phí tính theo đầu người cũng tính theo số này). Nếu người này đã được tính trong số người của hồ sơ cũ, hãy giảm số người ở hồ sơ cũ.`,
+          message: `Phòng ${esc(roomLabel(body.room_id))} đang có ${esc(others.map((x) => `${x.name} (${x.occupants || 1} người)`).join(', '))}. Nếu khách cũ đã chuyển đi, hãy bấm "Trả phòng" cho khách cũ trước.<br><br>Nếu thêm, phòng sẽ tính là <b>${total + adding} người</b> (phí tính theo đầu người cũng tính theo số này).`,
           ok: 'Vẫn thêm',
         });
         if (!ok) return;
       }
       await api.post('/api/tenants', body);
+      if (shrinkHost) {
+        const keep = ['room_id', 'name', 'phone', 'id_number', 'birth_date', 'hometown', 'vehicle', 'start_date', 'end_date', 'deposit', 'note'];
+        await api.put(`/api/tenants/${host.id}`, { ...Object.fromEntries(keep.map((k) => [k, host[k]])), occupants: host.occupants - adding });
+      }
     } else {
       await api.put(`/api/tenants/${t.id}`, body);
     }

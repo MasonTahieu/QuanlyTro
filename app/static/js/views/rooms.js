@@ -48,7 +48,7 @@ function renderList(el) {
         d.rooms.length ? 'Không có phòng nào ở mục này' : currentProp() && multi() ? `${houseName(currentProp(), { cap: true })} chưa có phòng nào` : 'Chưa có phòng nào',
         d.rooms.length ? '' : 'Bấm "Thêm phòng" để bắt đầu.',
       )}</div>`}`;
-  el.querySelector('[data-act=add]').addEventListener('click', () => openRoomForm());
+  el.querySelector('[data-act=add]')?.addEventListener('click', () => openRoomForm());
   el.querySelector('[data-seg=filter]').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-value]');
     if (!b) return;
@@ -116,7 +116,7 @@ function renderDetail(el, id) {
         <h2 class="section-title" id="t-title">Người đang thuê</h2>
         ${tenants.length ? `<button type="button" class="btn sm" data-act="add-tenant">${icon('plus')}Thêm người ở cùng</button>` : ''}
       </div>
-      ${tenants.length ? tenants.map(personCard).join('') : `<div class="sheet">${emptyState('Phòng đang trống', 'Thêm người thuê khi có khách vào ở.', `<button type="button" class="btn primary" data-act="add-tenant">${icon('plus')}Thêm người thuê</button>`)}</div>`}
+      ${tenants.length ? tenants.map(personCard).join('') + missingNote(tenants) : `<div class="sheet">${emptyState('Phòng đang trống', 'Thêm người thuê khi có khách vào ở.', `<button type="button" class="btn primary" data-act="add-tenant">${icon('plus')}Thêm người thuê</button>`)}</div>`}
     </section>
 
     <section class="section" aria-labelledby="inv-title">
@@ -229,7 +229,7 @@ function personCard(t) {
           <a class="person-name" href="#/nguoi-thue/${t.id}">${esc(t.name)}</a> ${contractChip(t)}
           <div class="person-meta">
             ${t.phone ? `<a href="tel:${esc(t.phone.replace(/[^\d+]/g, ''))}">${icon('phone')}${esc(t.phone)}</a>` : '<span class="faint">Chưa có số điện thoại</span>'}
-            ${t.id_number ? `<span>CCCD ${esc(t.id_number)}</span>` : ''}
+            ${t.id_number ? `<span>CCCD ${esc(t.id_number)}</span>` : '<span class="faint">Chưa có CCCD</span>'}
           </div>
         </div>
         <div class="head-actions">
@@ -239,10 +239,27 @@ function personCard(t) {
       </div>
       <div class="info-grid">
         <div><span>Số người ở</span><b>${t.occupants || 1}</b></div>
+        ${t.birth_date ? `<div><span>Ngày sinh</span><b>${fmtDate(t.birth_date)}</b></div>` : ''}
+        ${t.hometown ? `<div class="wide"><span>Quê quán / thường trú</span><b>${esc(t.hometown)}</b></div>` : ''}
+        ${t.vehicle ? `<div><span>Xe</span><b>${esc(t.vehicle)}</b></div>` : ''}
         <div><span>Ngày vào ở</span><b>${t.start_date ? fmtDate(t.start_date) : '—'}</b></div>
         <div><span>Hợp đồng đến</span><b>${t.end_date ? fmtDate(t.end_date) : '—'}</b></div>
         <div><span>Tiền cọc</span><b>${vnd(t.deposit)}</b></div>
         <div><span>Công nợ</span><b>${balanceHTML(t.balance)}</b></div>
       </div>
+    </div>`;
+}
+
+/** Hồ sơ khai nhiều người ở nhưng mới có tên một người: nhắc thêm thông tin từng người. */
+function missingNote(tenants) {
+  const missing = sum(tenants, (t) => Math.max((t.occupants || 1) - 1, 0));
+  if (!missing) return '';
+  const total = sum(tenants, (t) => t.occupants || 1);
+  return `
+    <div class="sheet pad missing-people">
+      <p><b>Phòng tính ${total} người, mới có thông tin ${tenants.length} người.</b>
+        Bấm "Thêm người ở cùng" để ghi họ tên, số điện thoại, CCCD, ngày sinh, quê quán của ${missing} người còn lại
+        (cần khi đăng ký tạm trú). Số người của phòng và tiền tính theo đầu người không đổi.</p>
+      <button type="button" class="btn sm" data-act="add-tenant">${icon('plus')}Thêm người ở cùng</button>
     </div>`;
 }

@@ -543,7 +543,7 @@ select.input.house-pick { width: auto; min-width: 240px; max-width: 100%; height
 .details-list li { padding: 9px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
 .details-list li:last-child { border-bottom: 0; }
 
-.info-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px 20px; }
+.info-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 40%), 1fr)); gap: 14px 20px; }
 .info-grid div span { display: block; font-size: 13px; color: var(--ink-2); }
 .info-grid div b { font-weight: 600; font-variant-numeric: tabular-nums; }
 
@@ -571,6 +571,10 @@ select.input.house-pick { width: auto; min-width: 240px; max-width: 100%; height
 
 .person { padding: 16px 20px 18px; }
 .person + .person { margin-top: 12px; }
+.missing-people { margin-top: 12px; display: flex; gap: 10px 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.missing-people p { flex: 1 1 280px; color: var(--ink-2); }
+.missing-people p b { color: var(--ink); }
+.info-grid .wide { grid-column: span 2; }
 .person-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px 16px; flex-wrap: wrap; }
 .person-name { font-size: 18px; font-weight: 600; color: var(--ink); text-decoration: none; }
 .person-name:hover { color: var(--pen); }
