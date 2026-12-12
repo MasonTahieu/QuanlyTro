@@ -11,7 +11,7 @@ import {
 } from './ui.js';
 import {
   bindMoneyInputs, daysBetween, esc, fmtDate, money, moneyWords, num, parseMoney, parseReading, periodLabel,
-  todayISO, vnd,
+  todayISO, vnd, noAccent,
 } from './util.js';
 
 const usage = (o, n) => (o === null || o === undefined || n === null || n === undefined ? null : n - o);
@@ -344,29 +344,58 @@ export async function invoiceCanvas(inv) {
 function imageName(inv) {
   const r = room(inv.room_id);
   const house = multi() ? `${roomProp(inv.room_id)?.code || ''}-` : '';
-  return `hoa-don-${`${house}${r?.code || 'phong'}`.replace(/[^A-Za-z0-9-]/g, '')}-${inv.period}.png`;
+  return `hoa-don-${noAccent(`${house}${r?.code || 'phong'}`).replace(/[^A-Za-z0-9-]/g, '')}-${inv.period}.png`;
 }
 
-async function saveImage(inv) {
+/** Ảnh hoá đơn dạng file PNG, để chia sẻ hoặc lưu. */
+async function imageFile(inv) {
   const canvas = await invoiceCanvas(inv);
   const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
-  const file = new File([blob], imageName(inv), { type: 'image/png' });
-  if (navigator.canShare && navigator.canShare({ files: [file] }) && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
-    try {
-      await navigator.share({ files: [file], title: 'Hoá đơn tiền phòng' });
-      return;
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-    }
+  return new File([blob], imageName(inv), { type: 'image/png' });
+}
+
+/** Máy có bảng chia sẻ (điện thoại, Safari/Chrome trên Mac...) gửi được ảnh qua Zalo, Messenger... */
+const canShareFiles = () => {
+  if (!navigator.share || !navigator.canShare) return false;
+  try {
+    return navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] });
+  } catch { return false; }
+};
+
+/** Một dòng tóm tắt đi kèm ảnh khi chia sẻ. */
+function shareCaption(inv) {
+  const label = roomLabel(inv.room_id);
+  const head = `Hoá đơn tiền phòng ${label} tháng ${periodLabel(inv.period)}`;
+  if (inv.due <= 0) return `${head}: đã thanh toán đủ. Xin cảm ơn!`;
+  const bank = bankInfo(inv);
+  const note = bank.account ? ` Nội dung chuyển khoản: ${asciiNote(transferNote(inv))}` : '';
+  return `${head}: cần thanh toán ${money(inv.due)}đ.${note}`;
+}
+
+/**
+ * Chia sẻ ảnh hoá đơn qua bảng chia sẻ của máy. `pending` là ảnh đã vẽ sẵn lúc mở hoá đơn,
+ * để bảng chia sẻ hiện ngay khi bấm (Safari chỉ cho mở bảng chia sẻ ngay sau khi bấm).
+ */
+async function shareImage(inv, pending) {
+  const file = await pending;
+  try {
+    await navigator.share({ files: [file], title: 'Hoá đơn tiền phòng', text: shareCaption(inv) });
+  } catch (e) {
+    if (e.name === 'AbortError') return; // người dùng đóng bảng chia sẻ
+    if (e.name === 'NotAllowedError') { toast('Ảnh hoá đơn đã sẵn sàng, bấm Chia sẻ lần nữa.'); return; }
+    throw e;
   }
-  downloadBlob(blob, file.name);
+}
+
+async function saveImage(inv, pending) {
+  const file = await pending;
+  downloadBlob(file, file.name);
   toast('Đã lưu ảnh hoá đơn vào thư mục Tải về.');
 }
 
-async function copyImage(inv) {
-  const canvas = await invoiceCanvas(inv);
-  const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+async function copyImage(inv, pending) {
+  // Safari cần gọi clipboard.write ngay khi bấm, nên đưa vào lời hứa của ảnh thay vì chờ ảnh xong.
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': pending.then((f) => f) })]);
   toast('Đã sao chép ảnh hoá đơn — dán (⌘V) vào Zalo để gửi.');
 }
 
@@ -390,6 +419,14 @@ export function openInvoice(id) {
   const pays = invoicePayments(inv.id);
   const st = STATUS[inv.status];
   const canCopyImage = window.isSecureContext && navigator.clipboard?.write && window.ClipboardItem;
+  const share = canShareFiles();
+  // Vẽ sẵn ảnh hoá đơn trong lúc người dùng xem, để bấm Chia sẻ / Lưu ảnh là có ngay.
+  let pending = null;
+  const imageReady = () => {
+    if (!pending) pending = imageFile(inv);
+    return pending;
+  };
+  setTimeout(() => imageReady().catch(() => { pending = null; }), 300);
   const label = multi() ? `${roomProp(inv.room_id)?.code || ''} ${room(inv.room_id)?.code || ''}`.trim() : room(inv.room_id)?.code || '';
   const m = modal({
     title: `Hoá đơn ${label} – tháng ${periodLabel(inv.period)}`,
@@ -403,8 +440,8 @@ export function openInvoice(id) {
       </div>
       <div class="receipt-wrap">${receiptHTML(inv)}</div>
       <div class="inv-actions">
-        <button class="btn" data-act="print">${icon('print')}In</button>
-        <button class="btn" data-act="image">${icon('image')}Lưu ảnh</button>
+        ${share ? `<button class="btn primary" data-act="share">${icon('share')}Chia sẻ</button>`
+    : `<button class="btn" data-act="image">${icon('image')}Lưu ảnh</button>`}
         ${canCopyImage ? `<button class="btn" data-act="copy-image">${icon('copy')}Sao chép ảnh</button>` : ''}
         <button class="btn" data-act="copy-text">${icon('copy')}Sao chép chữ</button>
         <button class="btn" data-act="edit">${icon('edit')}Sửa</button>
@@ -439,9 +476,9 @@ export function openInvoice(id) {
       }
       switch (btn.dataset.act) {
         case 'pay': m.close(); openPayment(id); break;
-        case 'print': printInvoices([inv]); break;
-        case 'image': await saveImage(inv); break;
-        case 'copy-image': await copyImage(inv); break;
+        case 'share': await shareImage(inv, imageReady()); break;
+        case 'image': await saveImage(inv, imageReady()); break;
+        case 'copy-image': await copyImage(inv, imageReady()); break;
         case 'copy-text': await copyText(invoiceText(inv)); toast('Đã sao chép nội dung hoá đơn.'); break;
         case 'edit': m.close(); openInvoiceForm({ invoice: inv }); break;
         case 'delete': await deleteInvoice(inv, m); break;

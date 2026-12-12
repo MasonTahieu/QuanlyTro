@@ -15,6 +15,7 @@ const ICONS = {
   print: 'M7 9V3h10v6M7 17H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-3M7 14h10v7H7z',
   image: 'M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9.5v.01',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  share: 'M12 15V3M8 7l4-4 4 4M7 10H5v11h14V10h-2',
   cash: 'M3 7h18v10H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6.5 10v4M17.5 10v4',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.8-3.8',
   left: 'M15 18l-6-6 6-6',
