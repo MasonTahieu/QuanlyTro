@@ -1,5 +1,6 @@
-// Hoá đơn: xem / in / ảnh / sao chép, lập & sửa hoá đơn, thu tiền.
+// Hoá đơn: xem / chia sẻ ảnh / sao chép, lập & sửa hoá đơn, thu tiền.
 import { api } from './api.js';
+import { bindInAppBanner, inAppBanner } from './inapp.js';
 import { asciiNote, drawQr, qrSvg, vietQrPayload } from './qr.js';
 import {
   S, STATUS, defaultFees, hasPeople, invoice as getInvoice, invoiceOccupants, invoicePayments, isOwner, mainTenant, multi,
@@ -436,6 +437,7 @@ export function openInvoice(id) {
         <button class="btn" data-act="edit">${icon('edit')}Sửa</button>
         ${isOwner() ? `<button class="btn danger" data-act="delete">${icon('trash')}Xoá</button>` : ''}
       </div>
+      ${inAppBanner('share')}
       <div class="pay-list">
         <h4>Lịch sử thu tiền</h4>
         ${pays.length ? `
@@ -447,6 +449,7 @@ export function openInvoice(id) {
             </tbody></table></div>` : '<p class="muted">Chưa thu lần nào cho hoá đơn này.</p>'}
       </div>`,
   });
+  bindInAppBanner(m.el);
   m.el.addEventListener('click', async (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;

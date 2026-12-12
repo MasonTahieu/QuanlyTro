@@ -1,5 +1,6 @@
 // Khởi động app: kiểm tra đăng nhập, tải dữ liệu, điều hướng giữa các màn hình.
 import * as cloud from './cloud.js';
+import { bindInAppBanner, inAppBanner } from './inapp.js';
 import { roomsOwing } from './common.js';
 import { fmtBackup } from './download.js';
 import { openInvoice } from './invoice.js';
@@ -268,6 +269,8 @@ async function start() {
   $('login-root').replaceChildren();
   $('boot')?.remove();
   $('shell').hidden = false;
+  $('inapp-root').innerHTML = inAppBanner('app');
+  bindInAppBanner($('inapp-root'));
   render();
   billing.sendPendingReadings();
 }

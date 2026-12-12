@@ -312,6 +312,13 @@ tr[data-href]:hover .drill { text-decoration: underline; text-underline-offset: 
 .banner-title { font-weight: 600; }
 .banner-text { color: var(--ink-2); font-size: 14px; }
 .banner-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#inapp-root:empty { display: none; }
+#inapp-root { padding: 30px 40px 0; max-width: 1260px; width: 100%; }
+#inapp-root .banner { margin-bottom: 0; }
+.login-card .banner { text-align: left; margin-bottom: 18px; }
+.inv-actions + .banner { margin: 12px 0 0; }
+@media (max-width: 1080px) { #inapp-root { padding: 26px 26px 0; } }
+@media (max-width: 820px) { #inapp-root { padding: 18px 16px 0; } }
 
 /* ---------- biểu đồ ---------- */
 .chart { position: relative; }

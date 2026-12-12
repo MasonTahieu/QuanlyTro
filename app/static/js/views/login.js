@@ -1,5 +1,6 @@
 // Màn hình đăng nhập: ai cũng đăng nhập bằng tài khoản Google.
 // Chỉ những email chủ nhà đã thêm vào app (mục Cài đặt > Người quản lý) mới mở được dữ liệu.
+import { bindInAppBanner, inAppBanner } from '../inapp.js';
 import { icon } from '../ui.js';
 import { esc } from '../util.js';
 
@@ -30,6 +31,7 @@ export function renderLogin(root, state, actions) {
     root.innerHTML = `
       <main class="login">
         <div class="login-card">
+          ${inAppBanner('login')}
           <div class="brand-name">Quản lý nhà trọ</div>
           ${blocked ? `
             <p class="muted login-help" style="margin-top:10px">${st.status === 'locked'
@@ -46,6 +48,7 @@ export function renderLogin(root, state, actions) {
           <p class="form-error" role="alert"></p>
         </div>
       </main>`;
+    bindInAppBanner(root);
     const error = root.querySelector('.form-error');
     root.querySelector('[data-act=out]')?.addEventListener('click', () => actions.logout());
     const btn = root.querySelector('[data-act=google]');

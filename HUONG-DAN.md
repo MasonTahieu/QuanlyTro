@@ -56,6 +56,7 @@ Có thể ghi thẳng trên điện thoại ngay lúc xem đồng hồ ở nhà 
 Bấm vào một hoá đơn để xem phiếu. Phiếu có sẵn mã QR chuyển khoản đúng số tiền và nội dung (ví dụ `VP P05 T11`), khách quét bằng app ngân hàng là xong.
 
 - **Chia sẻ**: mở bảng chia sẻ của điện thoại (Zalo, Messenger, Tin nhắn, Lưu hình ảnh…) để gửi ảnh phiếu kèm một dòng tóm tắt số tiền. Máy không có bảng chia sẻ thì nút này là **Lưu ảnh** (lưu phiếu thành ảnh PNG).
+  Nếu app đang mở **bên trong Zalo** (bấm link trong tin nhắn Zalo), bảng chia sẻ là của Zalo, chỉ gửi được cho các cuộc trò chuyện Zalo gần đây. App sẽ hiện nhắc: mở app bằng Safari (iPhone) hoặc Chrome (Android) để chọn được mọi ứng dụng và tìm người nhận.
 - **Sao chép ảnh**: chép ảnh phiếu rồi dán thẳng vào khung chat (tiện khi dùng Zalo trên máy tính).
 - **Sao chép chữ**: chép nội dung hoá đơn dạng chữ.
 
@@ -213,6 +214,7 @@ Ghi chú về dữ liệu đã nhập từ file Excel trước đây nằm trong
 |---|---|
 | Báo "Email … chưa được thêm vào app" | Bạn đang dùng tài khoản Google khác với email chủ nhà đã thêm. Bấm **Đăng xuất, chọn tài khoản khác**. Nếu đúng email mà vẫn bị chặn, nhờ chủ nhà kiểm tra lại email trong **Cài đặt → Người quản lý**. |
 | Báo "Tài khoản … đã bị chủ nhà khoá" | Chủ nhà mở khoá trong **Cài đặt → Người quản lý**. |
+| Nút Chia sẻ chỉ hiện các cuộc trò chuyện Zalo gần đây, không tìm được người, không chọn được app khác | App đang mở bên trong Zalo. Bấm ⋯ (iPhone) hoặc ⋮ (Android) ở góc trên Zalo, chọn mở bằng trình duyệt; hoặc bấm **Sao chép địa chỉ** ở khung nhắc rồi dán vào Safari/Chrome. Sau đó thêm app vào màn hình chính. |
 | Báo "Trình duyệt đã chặn cửa sổ đăng nhập" | Cho phép cửa sổ bật lên cho trang app (biểu tượng ở thanh địa chỉ), rồi bấm đăng nhập lại. |
 | Trang báo **App vừa được cập nhật** | Bấm **Tải lại trang**. |
 | Máy này chưa thấy việc vừa ghi trên máy khác | Chờ tối đa 2 phút, hoặc chuyển sang app khác rồi quay lại, hoặc tải lại trang. Nếu máy kia ghi lúc mất mạng, việc đó chỉ lên khi máy kia có mạng lại. |

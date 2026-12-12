@@ -457,13 +457,16 @@ function openUserForm(u = null) {
 /** Sau khi thêm người quản lý: hướng dẫn gửi cho người đó. */
 function showLoginInfo(name, email) {
   const url = location.origin + location.pathname;
-  const text = `Mở ${url} rồi bấm "Đăng nhập bằng Google", chọn tài khoản ${email}.`;
+  const text = `Mở ${url} bằng Safari (iPhone) hoặc Chrome (Android), không mở ngay trong Zalo/Messenger, `
+    + `rồi bấm "Đăng nhập bằng Google", chọn tài khoản ${email}. `
+    + 'Mở xong thì thêm app vào màn hình chính để lần sau mở thẳng.';
   const m = modal({
     title: `Đã thêm ${name}`,
     size: 'narrow',
     body: `
       <p class="muted">Gửi cho ${esc(name)} hướng dẫn sau:</p>
-      <p class="login-info">Mở <b>${esc(url)}</b> rồi bấm "Đăng nhập bằng Google", chọn tài khoản <b>${esc(email)}</b>.</p>
+      <p class="login-info">Mở <b>${esc(url)}</b> bằng Safari (iPhone) hoặc Chrome (Android), rồi bấm "Đăng nhập bằng Google", chọn tài khoản <b>${esc(email)}</b>.</p>
+      <p class="hint">Nếu bấm link ngay trong Zalo hay Messenger, app sẽ mở bên trong Zalo/Messenger: nút Chia sẻ hoá đơn chỉ gửi được trong app đó và đăng nhập có thể bị chặn. App sẽ nhắc cách mở bằng trình duyệt.</p>
       <p class="hint">Trên điện thoại, sau khi mở app: iPhone bấm nút Chia sẻ rồi "Thêm vào MH chính"; Android bấm menu rồi "Thêm vào màn hình chính".</p>`,
     foot: `<button type="button" class="btn" data-act="copy">${icon('copy')}Sao chép</button>
            <button type="button" class="btn primary" data-close>Xong</button>`,
