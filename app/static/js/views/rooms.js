@@ -3,6 +3,7 @@ import {
   balanceHTML, byHouse, contractChip, emptyState, houseTag, pageHead, residenceText, roomTitle, statusChip, usage,
 } from '../common.js';
 import { deleteRoom, openMoveOut, openRoomForm, openTenantForm, openTxForm } from '../forms.js';
+import { openCt01 } from '../ct01.js';
 import { openInvoiceForm } from '../invoice.js';
 import {
   S, currentProp, houseName, isOwner, multi, room, roomDebt, roomInvoices, roomLabel, roomProp, roomSettings, roomTenants,
@@ -205,6 +206,7 @@ function renderDetail(el, id) {
     if (!b) return;
     try {
       if (b.dataset.editTenant) openTenantForm({ tenant: d.tenantById.get(Number(b.dataset.editTenant)) });
+      else if (b.dataset.ct01) openCt01(Number(b.dataset.ct01));
       else if (b.dataset.moveout) openMoveOut(d.tenantById.get(Number(b.dataset.moveout)));
       else if (b.dataset.act === 'invoice') openInvoiceForm({ roomId: id });
       else if (b.dataset.act === 'edit') openRoomForm(r);
@@ -234,6 +236,7 @@ function personCard(t) {
         </div>
         <div class="head-actions">
           <button type="button" class="btn sm" data-edit-tenant="${t.id}">${icon('edit')}Sửa</button>
+          <button type="button" class="btn sm" data-ct01="${t.id}">${icon('download')}Tờ khai tạm trú</button>
           <button type="button" class="btn sm" data-moveout="${t.id}">${icon('exit')}Trả phòng</button>
         </div>
       </div>

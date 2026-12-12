@@ -3,6 +3,7 @@ import {
   balanceHTML, contractChip, emptyState, houseTag, pageHead, residenceText, roomCell, statusChip, tenantChip, usage,
 } from '../common.js';
 import { deleteTenant, openMoveOut, openTenantForm } from '../forms.js';
+import { openCt01 } from '../ct01.js';
 import { openInvoiceForm, openPayment } from '../invoice.js';
 import {
   S, invoice as getInvoice, isOwner, multi, room, roomLabel, roomProp, tenant, tenantInvoices,
@@ -121,6 +122,7 @@ function renderDetail(el, id) {
       actions: `
         ${active ? `<button type="button" class="btn" data-act="invoice">${icon('receipt')}Lập hoá đơn</button>` : ''}
         <button type="button" class="btn" data-act="edit">${icon('edit')}Sửa</button>
+        <button type="button" class="btn" data-act="ct01">${icon('download')}Tờ khai tạm trú</button>
         ${active ? `<button type="button" class="btn" data-act="moveout">${icon('exit')}Trả phòng</button>` : ''}
         ${canDelete ? `<button type="button" class="btn danger" data-act="delete">${icon('trash')}Xoá</button>` : ''}`,
     })}
@@ -203,6 +205,7 @@ function renderDetail(el, id) {
         case 'invoice': openInvoiceForm({ roomId: t.room_id, tenantId: t.id }); break;
         case 'edit': openTenantForm({ tenant: t }); break;
         case 'moveout': openMoveOut(t); break;
+        case 'ct01': openCt01(t.id); break;
         case 'delete': if (await deleteTenant(t)) location.hash = '#/nguoi-thue'; break;
         default:
       }

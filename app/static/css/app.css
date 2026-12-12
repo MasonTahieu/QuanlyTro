@@ -774,6 +774,13 @@ fieldset.plain > legend { padding: 0; margin-bottom: 4px; font-size: 13px; font-
 .pass-row { display: flex; gap: 8px; align-items: center; }
 .pass-row .input { flex: 1; min-width: 0; }
 .pass-row .btn { flex: none; }
+/* Tờ khai tạm trú (CT01) */
+.ct-people { display: grid; gap: 8px; margin-top: 4px; }
+.ct-person { align-items: flex-start; }
+.ct-person input { margin-top: 2px; }
+.ct-warn { margin: 18px 0 0; background: var(--warn-wash); border-color: #ecd3ad; }
+.ct-warn .i { color: var(--warn); }
+.ct-warn ul { margin: 4px 0 6px; padding-left: 18px; }
 .check-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; margin: 4px 0 8px; }
 .login-info { margin: 14px 0; padding: 12px 14px; background: var(--paper); border-radius: var(--radius); }
 .login-info dd { font-size: 17px; }

@@ -1,6 +1,6 @@
 # Kế hoạch: tự điền tờ khai đăng ký tạm trú (CT01)
 
-Trạng thái: **bản kế hoạch, chưa làm**. Lập ngày 12/12/2026, sửa cùng ngày: in trên mẫu gốc, thêm phần phòng nhiều người.
+Trạng thái: **đã xong bước 1 (v3.1.0) và bước 2 (v3.2.0)**. Lập ngày 12/12/2026, sửa cùng ngày: in trên mẫu gốc, thêm phần phòng nhiều người.
 
 ## 1. Quy định đang áp dụng (đã tìm hiểu)
 
@@ -81,13 +81,14 @@ Nút **"Tờ khai tạm trú (CT01)"** trong thẻ người thuê và trong tran
 - Khi xuất, app chỉ **chèn chữ vào chỗ trống** của mẫu gốc:
   - viết thông tin lên các dòng chấm;
   - mỗi chữ số định danh vào một ô trong 12 ô;
-  - điền từng dòng vào bảng mục 11;
-  - điền "…, ngày … tháng … năm …" ở các ô ký.
+  - điền từng dòng vào bảng mục 11.
+  
+  Các dòng "…, ngày … tháng … năm …" ở ô ký **để trống** cho người ký tự ghi: ô ký hẹp, in sẵn địa danh và ngày làm dòng tràn và đẩy tờ khai sang trang mới (đã thử trên Word).
   
   Ngoài những chỗ đó, không đổi bất cứ thứ gì của mẫu. Nội dung là của người khai, nên tờ khai vẫn là mẫu CT01 chính thức. Điều 21 Thông tư 116 cho phép in từ máy tính trên giấy A4, mực đen.
 - Kết quả là file **Word (.docx)**: in ở đâu cũng được, sửa tay được, gửi qua Zalo bằng nút Chia sẻ. Nhắc in A4, đen trắng.
 - Khi mẫu thay đổi (thông tư mới), chỉ cần thay file `CT01.docx` gốc. Có bài kiểm thử báo lỗi nếu mẫu mới không còn các chỗ trống app cần điền.
-- Có màn **xem trước nội dung sẽ điền**, cho sửa nhanh mục 10, Kính gửi, ngày ký trước khi xuất.
+- Có màn **chọn người và sửa nhanh** Kính gửi, hạn tạm trú, mục 10 trước khi xuất.
 - Phòng nhiều người: xem mục "Phòng nhiều người" ở phần 1. Mặc định mỗi người một tờ; tuỳ chọn gộp một tờ.
 - Không nên tự viết thêm chữ vào ô ký của chủ nhà, vì người ký phải tự ghi "nội dung đồng ý". App chỉ điền họ tên và số định danh ở dòng (8) khi chọn xác nhận qua VNeID.
 - Kiểm tra trước khi xuất, báo rõ còn thiếu gì: thiếu CCCD, ngày sinh, giới tính hay địa chỉ nhà; người dưới 18 tuổi thì nhắc cần cha/mẹ ký ô (6).
@@ -125,3 +126,10 @@ Mỗi bước là một phiên bản riêng, đưa lên app và GitHub sau khi x
 - Số CCCD là dữ liệu cá nhân, được bảo vệ theo Luật Bảo vệ dữ liệu cá nhân (hiệu lực 01/01/2026). Dữ liệu nằm trong Firestore của chủ nhà, chỉ tài khoản được thêm vào app mới đọc được. Không ghi số CCCD vào Nhật ký.
 - Repo GitHub đang để công khai: chỉ chứa mã nguồn, không có dữ liệu. Ảnh QR mẫu dùng để kiểm thử phải là dữ liệu giả.
 - App chỉ **chuẩn bị** hồ sơ. Việc nộp vẫn do người thuê/chủ nhà tự làm trên VNeID hoặc tại Công an phường. App không đăng nhập hay gửi gì lên hệ thống của nhà nước.
+
+## 7. Đã làm ở bước 2 (v3.2.0)
+- Mẫu gốc: `scripts/mau-goc/TT-116-2026-BCA-cong-bao-435.docx` (file Word của Công báo số 435). `scripts/build-ct01-template.py` cắt phần mẫu CT01, đánh dấu 97 chỗ trống và ghi ra `app/static/js/forms/ct01-template.js`. Mẫu đổi thì thay file gốc và chạy lại script; script báo lỗi nếu không còn tìm thấy chỗ trống nào.
+- Phần điền chữ: `app/static/js/ct01-fill.js`. Màn xuất: `app/static/js/ct01.js`.
+- Kiểm thử `test/ct01.test.js`: không điền gì thì chữ giống hệt mẫu gốc; điền đủ thì ngoài chỗ điền, chữ của mẫu giữ nguyên; file Word hợp lệ, khổ A4.
+- Đã mở bằng Microsoft Word và so với bản PDF của Công báo: mỗi tờ khai đúng 2 trang như mẫu (trang tờ khai, trang chú thích), không có trang trắng.
+- Chưa làm: văn bản đồng ý cho đăng ký tạm trú của chủ nhà (cách c của chú thích (5)).
