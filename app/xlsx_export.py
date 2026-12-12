@@ -11,16 +11,16 @@ ILLEGAL_XML = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f]')
 STATUS_LABEL = {'paid': 'Đã thu đủ', 'partial': 'Thu một phần', 'unpaid': 'Chưa thu'}
 
 # Chỉ số style trong styles.xml
-S_TEXT, S_HEADER, S_MONEY, S_DATE, S_NUM, S_BOLD_MONEY, S_BOLD = range(7)
+S_TEXT, S_HEADER, S_MONEY, S_DATE, S_NUM, S_BOLD_MONEY, S_BOLD, S_MONTH = range(8)  # S_MONTH: tháng, hiện mm/yyyy
 
 STYLES_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts>
+<numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/><numFmt numFmtId="166" formatCode="mm/yyyy"/></numFmts>
 <fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>
 <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7EFEA"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF8FA39A"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="7">
+<cellXfs count="8">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf>
 <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
@@ -28,6 +28,7 @@ STYLES_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>"""
@@ -43,11 +44,18 @@ def col_letter(idx):
 
 
 class Sheet:
-    def __init__(self, name, columns):
-        """columns: danh sách (tiêu đề, độ rộng, kiểu) với kiểu ∈ text|money|date|num."""
+    def __init__(self, name, columns, filter=False):
+        """columns: danh sách (tiêu đề, độ rộng, kiểu) với kiểu ∈ text|money|date|month|num.
+        filter: thêm nút lọc ở dòng tiêu đề (sheet danh sách)."""
         self.name = name[:31]
         self.columns = columns
         self.rows = []
+        self.filter = filter
+
+    def filter_ref(self):
+        if not self.filter or not self.rows:
+            return None
+        return f'A1:{col_letter(len(self.columns) - 1)}{len(self.rows) + 1}'
 
     def add(self, values, bold=False):
         self.rows.append((values, bold))
@@ -55,6 +63,9 @@ class Sheet:
     def _cell(self, ref, value, kind, bold):
         if value is None or value == '':
             return ''
+        if kind == 'month' and re.fullmatch(r'\d{4}-\d{2}', str(value)):
+            d = datetime.date.fromisoformat(f'{value}-01')
+            return f'<c r="{ref}" s="{S_MONTH}"><v>{(d - EXCEL_EPOCH).days}</v></c>'
         if kind == 'date':
             try:
                 d = datetime.date.fromisoformat(str(value)[:10])
@@ -88,7 +99,10 @@ class Sheet:
                 self._cell(f'{col_letter(i)}{r}', v, self.columns[i][2] if i < len(self.columns) else 'text', bold)
                 for i, v in enumerate(values))
             out.append(f'<row r="{r}">{cells}</row>')
-        out.append('</sheetData></worksheet>')
+        out.append('</sheetData>')
+        if self.filter_ref():
+            out.append(f'<autoFilter ref="{self.filter_ref()}"/>')
+        out.append('</worksheet>')
         return ''.join(out)
 
 
@@ -116,11 +130,20 @@ def write_xlsx(sheets):
                    'relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
         sheet_tags = ''.join(
             f'<sheet name="{escape(s.name)}" sheetId="{i}" r:id="rId{i}"/>' for i, s in enumerate(sheets, start=1))
+        names = []
+        for i, s in enumerate(sheets):
+            ref = s.filter_ref()
+            if ref:
+                a, b = (re.sub(r'([A-Z]+)(\d+)', r'$\1$\2', x) for x in ref.split(':'))
+                quoted = escape(s.name.replace("'", "''"))
+                names.append(f'<definedName name="_xlnm._FilterDatabase" localSheetId="{i}" hidden="1">'
+                             f"'{quoted}'!{a}:{b}</definedName>")
+        defined_names = f'<definedNames>{"".join(names)}</definedNames>' if names else ''
         z.writestr('xl/workbook.xml',
                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
                    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-                   f'<bookViews><workbookView/></bookViews><sheets>{sheet_tags}</sheets></workbook>')
+                   f'<bookViews><workbookView/></bookViews><sheets>{sheet_tags}</sheets>{defined_names}</workbook>')
         rels = ''.join(
             f'<Relationship Id="rId{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
             f'relationships/worksheet" Target="worksheets/sheet{i}.xml"/>' for i in range(1, len(sheets) + 1))
@@ -191,7 +214,7 @@ def build_workbook(state):
         months[p['date'][:7]]['collected'] += p['amount']
     for t in state['transactions']:
         months[t['date'][:7]]['other_in' if t['type'] == 'thu' else 'out'] += t['amount']
-    summary = Sheet('Tổng hợp', [('Tháng', 12, 'text'), ('Tiền hoá đơn phát sinh', 20, 'money'),
+    summary = Sheet('Tổng hợp', [('Tháng', 12, 'month'), ('Tiền hoá đơn phát sinh', 20, 'money'),
                                  ('Đã thu tiền phòng', 18, 'money'), ('Thu khác', 14, 'money'),
                                  ('Tổng thu', 16, 'money'), ('Tổng chi', 16, 'money'), ('Lợi nhuận', 16, 'money')])
     totals = [0, 0, 0, 0, 0, 0]
@@ -200,7 +223,7 @@ def build_workbook(state):
         income = m['collected'] + m['other_in']
         row = [m['billed'], m['collected'], m['other_in'], income, m['out'], income - m['out']]
         totals = [a + b for a, b in zip(totals, row)]
-        summary.add([period_label(month)] + row)
+        summary.add([month] + row)
     summary.add(['Tổng cộng'] + totals, bold=True)
     sheets = [summary]
 
@@ -245,7 +268,7 @@ def build_workbook(state):
     room_sheet = Sheet('Phòng', HC([('Mã phòng', 10, 'text'), ('Tên phòng', 14, 'text'), ('Tầng/Khu', 10, 'text'),
                                     ('Diện tích (m²)', 12, 'num'), ('Giá thuê/tháng', 15, 'money'),
                                     ('Trạng thái', 12, 'text'), ('Người thuê hiện tại', 26, 'text'),
-                                    ('Công nợ hiện tại', 16, 'money'), ('Ghi chú', 30, 'text')]))
+                                    ('Công nợ hiện tại', 16, 'money'), ('Ghi chú', 30, 'text')]), filter=True)
     for r in sorted(state['rooms'], key=lambda r: room_sort(r['id'])):
         current = [tenants[i] for i in r['tenant_ids'] if i in tenants]
         debt = sum(max(t['balance'], 0) for t in current)
@@ -261,7 +284,7 @@ def build_workbook(state):
         ('Số người ở', 10, 'num'), ('Ngày bắt đầu HĐ', 14, 'date'), ('Ngày kết thúc HĐ', 14, 'date'),
         ('Tiền cọc', 13, 'money'), ('Trạng thái', 13, 'text'), ('Ngày trả phòng', 14, 'date'),
         ('Tổng hoá đơn', 15, 'money'), ('Đã thanh toán', 15, 'money'), ('Công nợ', 13, 'money'),
-        ('Ghi chú', 36, 'text')]))
+        ('Ghi chú', 36, 'text')]), filter=True)
     for t in sorted(state['tenants'], key=lambda t: (t['status'] != 'active', room_sort(t['room_id']))):
         tenant_sheet.add(H([room_code(t['room_id']), t['name'], t['phone'], t['id_number'], t['birth_date'],
                             t['hometown'], t['vehicle'], t['occupants'], t['start_date'], t['end_date'], t['deposit'],
@@ -271,17 +294,18 @@ def build_workbook(state):
 
     # ----- Hoá đơn -----
     inv_sheet = Sheet('Hoá đơn', HC([
-        ('Kỳ', 9, 'text'), ('Ngày lập', 12, 'date'), ('Phòng', 8, 'text'), ('Người thuê', 22, 'text'),
+        ('Kỳ', 9, 'month'), ('Ngày lập', 12, 'date'), ('Phòng', 8, 'text'), ('Người thuê', 22, 'text'),
         ('Điện cũ', 9, 'num'), ('Điện mới', 9, 'num'), ('Điện tiêu thụ (kWh)', 11, 'num'),
         ('Đơn giá điện', 11, 'money'), ('Tiền điện', 12, 'money'), ('Nước cũ', 9, 'num'), ('Nước mới', 9, 'num'),
         ('Nước tiêu thụ (m³)', 11, 'num'), ('Đơn giá nước', 11, 'money'), ('Tiền nước', 12, 'money'),
         ('Tiền phòng', 13, 'money'), ('Phí dịch vụ', 12, 'money'), ('Chi tiết phí', 28, 'text'),
         ('Giảm trừ / Phụ thu', 13, 'money'), ('Làm tròn', 10, 'money'), ('Tổng cộng', 14, 'money'),
-        ('Đã thu', 14, 'money'), ('Còn lại', 13, 'money'), ('Trạng thái', 13, 'text'), ('Ghi chú', 34, 'text')]))
+        ('Đã thu', 14, 'money'), ('Còn lại', 13, 'money'), ('Trạng thái', 13, 'text'), ('Ghi chú', 34, 'text')]), filter=True)
     for inv in sorted(invoices, key=lambda i: (i['period'], room_sort(i['room_id']), i['id'])):
         fee_detail = ', '.join(f"{f['name']} {f['amount']:,}".replace(',', '.') for f in inv['fees'])
-        note = '; '.join(x for x in (inv['rent_note'], inv['adjust_note'], inv['note']) if x)
-        inv_sheet.add(H([period_label(inv['period']), inv['issue_date'], room_code(inv['room_id']),
+        # Bỏ phần trùng (dữ liệu nhập từ Excel hay có ghi chú tiền phòng giống hệt ghi chú hoá đơn).
+        note = '; '.join(dict.fromkeys(x for x in (inv['rent_note'], inv['adjust_note'], inv['note']) if x))
+        inv_sheet.add(H([inv['period'], inv['issue_date'], room_code(inv['room_id']),
                          tenant_name(inv['tenant_id'], inv['tenant_name']),
                          inv['elec_old'], inv['elec_new'], usage(inv['elec_old'], inv['elec_new']), inv['elec_price'],
                          inv['elec_amount'], inv['water_old'], inv['water_new'],
@@ -293,19 +317,19 @@ def build_workbook(state):
 
     # ----- Thanh toán -----
     pay_sheet = Sheet('Thanh toán', HC([('Ngày', 12, 'date'), ('Phòng', 8, 'text'), ('Người thuê', 24, 'text'),
-                                        ('Kỳ hoá đơn', 11, 'text'), ('Số tiền', 14, 'money'),
-                                        ('Hình thức', 14, 'text'), ('Ghi chú', 36, 'text')]))
+                                        ('Kỳ hoá đơn', 11, 'month'), ('Số tiền', 14, 'money'),
+                                        ('Hình thức', 14, 'text'), ('Ghi chú', 36, 'text')]), filter=True)
     for p in sorted(state['payments'], key=lambda p: (p['date'], p['id'])):
         inv = invoices_by_id.get(p['invoice_id'])
         pay_sheet.add(H([p['date'], room_code(p['room_id']), tenant_name(p['tenant_id']),
-                         period_label(inv['period']) if inv else '', p['amount'], p['method'], p['note']],
+                         inv['period'] if inv else '', p['amount'], p['method'], p['note']],
                         house_of_room(p['room_id'])))
     sheets.append(pay_sheet)
 
     # ----- Thu chi (gồm cả tiền phòng đã thu) -----
     ledger = Sheet('Thu chi', HC([('Ngày', 12, 'date'), ('Loại', 7, 'text'), ('Danh mục', 16, 'text'),
                                   ('Nội dung', 40, 'text'), ('Phòng', 8, 'text'), ('Số tiền', 14, 'money'),
-                                  ('Ghi chú', 30, 'text'), ('Nguồn', 14, 'text')]))
+                                  ('Ghi chú', 30, 'text'), ('Nguồn', 14, 'text')]), filter=True)
     entries = []
     for t in state['transactions']:
         entries.append((t['date'], 0, t['id'], H(['Thu' if t['type'] == 'thu' else 'Chi', t['category'],

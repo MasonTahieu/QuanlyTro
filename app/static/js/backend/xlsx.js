@@ -13,15 +13,16 @@ const S_DATE = 3;
 const S_NUM = 4;
 const S_BOLD_MONEY = 5;
 const S_BOLD = 6;
+const S_MONTH = 7; // tháng (ngày 1 của tháng, hiện mm/yyyy)
 
 const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts>
+<numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/><numFmt numFmtId="166" formatCode="mm/yyyy"/></numFmts>
 <fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>
 <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7EFEA"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF8FA39A"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="7">
+<cellXfs count="8">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf>
 <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
@@ -29,6 +30,7 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
@@ -70,11 +72,21 @@ function isoDays(value) {
 }
 
 export class Sheet {
-  /** columns: [tiêu đề, độ rộng, kiểu] với kiểu là text | money | date | num. */
-  constructor(name, columns) {
+  /**
+   * columns: [tiêu đề, độ rộng, kiểu] với kiểu là text | money | date | month | num.
+   * filter: thêm nút lọc ở dòng tiêu đề (sheet danh sách).
+   */
+  constructor(name, columns, { filter = false } = {}) {
     this.name = Array.from(name).slice(0, 31).join('');
     this.columns = columns;
     this.rows = [];
+    this.filter = filter;
+  }
+
+  /** Vùng có nút lọc, VD A1:X62; null nếu không lọc. */
+  filterRef() {
+    if (!this.filter || !this.rows.length) return null;
+    return `A1:${colLetter(this.columns.length - 1)}${this.rows.length + 1}`;
   }
 
   add(values, bold = false) {
@@ -83,6 +95,10 @@ export class Sheet {
 
   cell(ref, value, kind, bold) {
     if (value === null || value === undefined || value === '') return '';
+    if (kind === 'month' && /^\d{4}-\d{2}$/.test(String(value))) {
+      const days = isoDays(`${value}-01`);
+      if (days !== null) return `<c r="${ref}" s="${S_MONTH}"><v>${days}</v></c>`;
+    }
     if (kind === 'date') {
       const days = isoDays(value);
       if (days !== null) return `<c r="${ref}" s="${S_DATE}"><v>${days}</v></c>`;
@@ -112,7 +128,9 @@ export class Sheet {
       const cells = values.map((v, i) => this.cell(`${colLetter(i)}${r}`, v, i < this.columns.length ? this.columns[i][2] : 'text', bold)).join('');
       out.push(`<row r="${r}">${cells}</row>`);
     });
-    out.push('</sheetData></worksheet>');
+    out.push('</sheetData>');
+    if (this.filterRef()) out.push(`<autoFilter ref="${this.filterRef()}"/>`);
+    out.push('</worksheet>');
     return out.join('');
   }
 }
@@ -196,6 +214,14 @@ export function writeXlsx(sheets) {
   const overrides = sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" `
     + 'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('');
   const sheetTags = sheets.map((s, i) => `<sheet name="${escape(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('');
+  // Excel ghi vùng lọc của mỗi sheet thành một tên ẩn _xlnm._FilterDatabase.
+  const filterNames = sheets.map((s, i) => {
+    const ref = s.filterRef();
+    if (!ref) return '';
+    const [a, b] = ref.split(':').map((x) => x.replace(/([A-Z]+)(\d+)/, '$$$1$$$2'));
+    return `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${escape(s.name.replace(/'/g, "''"))}'!${a}:${b}</definedName>`;
+  }).join('');
+  const definedNames = filterNames ? `<definedNames>${filterNames}</definedNames>` : '';
   let rels = sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/`
     + `relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('');
   rels += `<Relationship Id="rId${n + 1}" Type="http://schemas.openxmlformats.org/`
@@ -217,7 +243,7 @@ export function writeXlsx(sheets) {
     ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
       + 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-      + `<bookViews><workbookView/></bookViews><sheets>${sheetTags}</sheets></workbook>`],
+      + `<bookViews><workbookView/></bookViews><sheets>${sheetTags}</sheets>${definedNames}</workbook>`],
     ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
       + `${rels}</Relationships>`],
@@ -274,7 +300,7 @@ export function buildSheets(state, now) {
   for (const inv of invoices) month(inv.period).billed += inv.total;
   for (const p of state.payments) month(p.date.slice(0, 7)).collected += p.amount;
   for (const t of state.transactions) month(t.date.slice(0, 7))[t.type === 'thu' ? 'other_in' : 'out'] += t.amount;
-  const summary = new Sheet('Tổng hợp', [['Tháng', 12, 'text'], ['Tiền hoá đơn phát sinh', 20, 'money'],
+  const summary = new Sheet('Tổng hợp', [['Tháng', 12, 'month'], ['Tiền hoá đơn phát sinh', 20, 'money'],
     ['Đã thu tiền phòng', 18, 'money'], ['Thu khác', 14, 'money'], ['Tổng thu', 16, 'money'],
     ['Tổng chi', 16, 'money'], ['Lợi nhuận', 16, 'money']]);
   let totals = [0, 0, 0, 0, 0, 0];
@@ -283,7 +309,7 @@ export function buildSheets(state, now) {
     const income = m.collected + m.other_in;
     const row = [m.billed, m.collected, m.other_in, income, m.out, income - m.out];
     totals = totals.map((a, i) => a + row[i]);
-    summary.add([periodLabel(k), ...row]);
+    summary.add([k, ...row]);
   }
   summary.add(['Tổng cộng', ...totals], true);
   const sheets = [summary];
@@ -332,7 +358,7 @@ export function buildSheets(state, now) {
   // ----- Phòng -----
   const roomSheet = new Sheet('Phòng', HC([['Mã phòng', 10, 'text'], ['Tên phòng', 14, 'text'], ['Tầng/Khu', 10, 'text'],
     ['Diện tích (m²)', 12, 'num'], ['Giá thuê/tháng', 15, 'money'], ['Trạng thái', 12, 'text'],
-    ['Người thuê hiện tại', 26, 'text'], ['Công nợ hiện tại', 16, 'money'], ['Ghi chú', 30, 'text']]));
+    ['Người thuê hiện tại', 26, 'text'], ['Công nợ hiện tại', 16, 'money'], ['Ghi chú', 30, 'text']]), { filter: true });
   for (const r of sortBy(state.rooms, (x) => roomSort(x.id))) {
     const current = r.tenant_ids.filter((i) => tenants.has(i)).map((i) => tenants.get(i));
     const debt = current.reduce((s, t) => s + Math.max(t.balance, 0), 0);
@@ -347,7 +373,7 @@ export function buildSheets(state, now) {
     ['Ngày sinh', 12, 'date'], ['Quê quán / Thường trú', 26, 'text'], ['Biển số xe', 14, 'text'],
     ['Số người ở', 10, 'num'], ['Ngày bắt đầu HĐ', 14, 'date'], ['Ngày kết thúc HĐ', 14, 'date'],
     ['Tiền cọc', 13, 'money'], ['Trạng thái', 13, 'text'], ['Ngày trả phòng', 14, 'date'],
-    ['Tổng hoá đơn', 15, 'money'], ['Đã thanh toán', 15, 'money'], ['Công nợ', 13, 'money'], ['Ghi chú', 36, 'text']]));
+    ['Tổng hoá đơn', 15, 'money'], ['Đã thanh toán', 15, 'money'], ['Công nợ', 13, 'money'], ['Ghi chú', 36, 'text']]), { filter: true });
   for (const t of sortBy(state.tenants, (x) => [x.status !== 'active' ? 1 : 0, roomSort(x.room_id)])) {
     tenantSheet.add(H([roomCode(t.room_id), t.name, t.phone, t.id_number, t.birth_date, t.hometown, t.vehicle,
       t.occupants, t.start_date, t.end_date, t.deposit, t.status === 'active' ? 'Đang ở' : 'Đã trả phòng',
@@ -357,17 +383,18 @@ export function buildSheets(state, now) {
 
   // ----- Hoá đơn -----
   const invSheet = new Sheet('Hoá đơn', HC([
-    ['Kỳ', 9, 'text'], ['Ngày lập', 12, 'date'], ['Phòng', 8, 'text'], ['Người thuê', 22, 'text'],
+    ['Kỳ', 9, 'month'], ['Ngày lập', 12, 'date'], ['Phòng', 8, 'text'], ['Người thuê', 22, 'text'],
     ['Điện cũ', 9, 'num'], ['Điện mới', 9, 'num'], ['Điện tiêu thụ (kWh)', 11, 'num'],
     ['Đơn giá điện', 11, 'money'], ['Tiền điện', 12, 'money'], ['Nước cũ', 9, 'num'], ['Nước mới', 9, 'num'],
     ['Nước tiêu thụ (m³)', 11, 'num'], ['Đơn giá nước', 11, 'money'], ['Tiền nước', 12, 'money'],
     ['Tiền phòng', 13, 'money'], ['Phí dịch vụ', 12, 'money'], ['Chi tiết phí', 28, 'text'],
     ['Giảm trừ / Phụ thu', 13, 'money'], ['Làm tròn', 10, 'money'], ['Tổng cộng', 14, 'money'],
-    ['Đã thu', 14, 'money'], ['Còn lại', 13, 'money'], ['Trạng thái', 13, 'text'], ['Ghi chú', 34, 'text']]));
+    ['Đã thu', 14, 'money'], ['Còn lại', 13, 'money'], ['Trạng thái', 13, 'text'], ['Ghi chú', 34, 'text']]), { filter: true });
   for (const inv of sortBy(invoices, (i) => [i.period, roomSort(i.room_id), i.id])) {
     const feeDetail = (inv.fees || []).map((f) => `${f.name} ${f.amount < 0 ? `-${thousands(-f.amount)}` : thousands(f.amount)}`).join(', ');
-    const note = [inv.rent_note, inv.adjust_note, inv.note].filter((x) => x).join('; ');
-    invSheet.add(H([periodLabel(inv.period), inv.issue_date, roomCode(inv.room_id), tenantName(inv.tenant_id, inv.tenant_name),
+    // Bỏ phần trùng (dữ liệu nhập từ Excel hay có ghi chú tiền phòng giống hệt ghi chú hoá đơn).
+    const note = [...new Set([inv.rent_note, inv.adjust_note, inv.note].filter((x) => x))].join('; ');
+    invSheet.add(H([inv.period, inv.issue_date, roomCode(inv.room_id), tenantName(inv.tenant_id, inv.tenant_name),
       inv.elec_old, inv.elec_new, usage(inv.elec_old, inv.elec_new), inv.elec_price, inv.elec_amount,
       inv.water_old, inv.water_new, usage(inv.water_old, inv.water_new), inv.water_price, inv.water_amount,
       inv.rent, inv.fees_amount, feeDetail, inv.adjust || null, inv.rounding || null,
@@ -377,17 +404,17 @@ export function buildSheets(state, now) {
 
   // ----- Thanh toán -----
   const paySheet = new Sheet('Thanh toán', HC([['Ngày', 12, 'date'], ['Phòng', 8, 'text'], ['Người thuê', 24, 'text'],
-    ['Kỳ hoá đơn', 11, 'text'], ['Số tiền', 14, 'money'], ['Hình thức', 14, 'text'], ['Ghi chú', 36, 'text']]));
+    ['Kỳ hoá đơn', 11, 'month'], ['Số tiền', 14, 'money'], ['Hình thức', 14, 'text'], ['Ghi chú', 36, 'text']]), { filter: true });
   for (const p of sortBy(state.payments, (x) => [x.date, x.id])) {
     const inv = invoicesById.get(p.invoice_id);
-    paySheet.add(H([p.date, roomCode(p.room_id), tenantName(p.tenant_id), inv ? periodLabel(inv.period) : '',
+    paySheet.add(H([p.date, roomCode(p.room_id), tenantName(p.tenant_id), inv ? inv.period : '',
       p.amount, p.method, p.note], houseOfRoom(p.room_id)));
   }
   sheets.push(paySheet);
 
   // ----- Thu chi (gồm cả tiền phòng đã thu) -----
   const ledger = new Sheet('Thu chi', HC([['Ngày', 12, 'date'], ['Loại', 7, 'text'], ['Danh mục', 16, 'text'],
-    ['Nội dung', 40, 'text'], ['Phòng', 8, 'text'], ['Số tiền', 14, 'money'], ['Ghi chú', 30, 'text'], ['Nguồn', 14, 'text']]));
+    ['Nội dung', 40, 'text'], ['Phòng', 8, 'text'], ['Số tiền', 14, 'money'], ['Ghi chú', 30, 'text'], ['Nguồn', 14, 'text']]), { filter: true });
   const entries = [];
   for (const t of state.transactions) {
     entries.push([t.date, 0, t.id, H([t.type === 'thu' ? 'Thu' : 'Chi', t.category, t.content, roomCode(t.room_id),

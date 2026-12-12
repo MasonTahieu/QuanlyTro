@@ -1,6 +1,6 @@
 // Phiên bản của app. Phải trùng với app/static/version.json (file này luôn tải mới từ máy chủ):
 // khác nhau nghĩa là đã có bản mới, cần tải lại trang.
-export const APP_VERSION = '3.0.5';
+export const APP_VERSION = '3.0.6';
 
 /** So sánh hai phiên bản dạng "2.0.1": số âm nếu a cũ hơn b, 0 nếu bằng nhau. */
 export function compareVersions(a, b) {
